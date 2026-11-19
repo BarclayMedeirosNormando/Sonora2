@@ -1,8 +1,9 @@
 # Gera o APK release e copia para apks\<versao>\sonora-<versao>.apk
 #   .\gerar_apk.ps1              -> so gera o APK
 #   .\gerar_apk.ps1 -Publicar    -> gera, copia para o Drive (sonora.apk), espera sincronizar e avisa os aparelhos
+#   .\gerar_apk.ps1 -Publicar -SemBuild -> nao compila, so publica o ultimo APK dessa versao
 #   -Espera 180                  -> segundos de espera do Drive antes de publicar (padrao 120)
-param([switch]$Publicar, [int]$Espera = 120)
+param([switch]$Publicar, [switch]$SemBuild, [int]$Espera = 120)
 $ErrorActionPreference = 'Stop'
 $raiz = $PSScriptRoot
 . (Join-Path $raiz 'config_local.ps1')
@@ -16,13 +17,17 @@ $cfg = Select-String -Path (Join-Path $app 'lib\config.dart') -Pattern "versaoAp
 if ($cfg -and $cfg.Matches[0].Groups[1].Value -ne $versao) {
     throw "Versao diferente: pubspec.yaml=$versao e config.dart=$($cfg.Matches[0].Groups[1].Value). Deixe as duas iguais."
 }
-Set-Location $app
-flutter build apk --release
-if ($LASTEXITCODE -ne 0) { throw 'flutter build falhou' }
 $destino = Join-Path $raiz "apks\$versao"
-New-Item -ItemType Directory -Force -Path $destino | Out-Null
 $arq = Join-Path $destino "sonora-$versao.apk"
-Copy-Item (Join-Path $app 'build\app\outputs\flutter-apk\app-release.apk') $arq -Force
+if (-not $SemBuild) {
+    Set-Location $app
+    flutter build apk --release
+    if ($LASTEXITCODE -ne 0) { throw 'flutter build falhou' }
+    New-Item -ItemType Directory -Force -Path $destino | Out-Null
+    Copy-Item (Join-Path $app 'build\app\outputs\flutter-apk\app-release.apk') $arq -Force
+    Set-Location $raiz
+}
+if (-not (Test-Path $arq)) { throw "APK nao encontrado: $arq" }
 Write-Host "APK pronto: $arq"
 
 if (-not $Publicar) { explorer.exe $destino; return }
