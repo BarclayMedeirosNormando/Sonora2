@@ -40,6 +40,19 @@ SEM_TAGS = False
 ONLINE = True
 BUSCAR_ARTISTA = False
 CONHECIDOS = set()   # chaves de artistas ja confirmados (etapa1_nomes/saida/artistas.json)
+SEM_ALBUM = False      # --sem-album: sempre  Artista\Artista - Titulo.mp3  (sem pasta de album nem numero)
+
+PACK = re.compile(r"\s*-\s*Parte\s*\d+\b", re.I)
+WWW = re.compile(r"\s*-?\s*\(?www\.[^)\-]*?\.[a-z.]+\)?", re.I)
+
+
+def sem_marca_pack(txt):
+    """Tira '-Parte 01' / '- Parte 02' e '(www.site.com.br)' do nome (pasta ou arquivo)."""
+    if not txt:
+        return txt
+    t = PACK.sub("", txt)
+    t = WWW.sub("", t)
+    return re.sub(r"\s{2,}", " ", t).strip(" -")
 
 
 def carregar_conhecidos():
@@ -259,11 +272,11 @@ def planejar(origem, destino):
     for i, p in enumerate(arquivos, 1):
         if i % 25 == 0 or i == len(arquivos):
             print(f"  {i}/{len(arquivos)}", flush=True)
-        pasta = p.parent.name
+        pasta = sem_marca_pack(p.parent.name)
         t_art, t_tit, t_alb, t_faixa = (None,) * 4 if SEM_TAGS else tags(p)
-        stem_orig, invertido = corrigir_ordem(p.stem)       # "Titulo - Artista" -> "Artista - Titulo"
+        stem_orig, invertido = corrigir_ordem(sem_marca_pack(p.stem))       # "Titulo - Artista" -> "Artista - Titulo"
         stem2, album_nome = tirar_album(stem_orig)           # "(Album)" no fim do nome
-        r = ler_nome(stem2 + p.suffix, pasta, p.parent.parent.name if p.parent.parent != p.parent else None, None)
+        r = ler_nome(stem2 + p.suffix, pasta, sem_marca_pack(p.parent.parent.name) if p.parent.parent != p.parent else None, None)
         artista = principal(t_art) if t_art else None
         artista_arq = artista
         titulo = limpar(t_tit) if t_tit else None
@@ -343,7 +356,7 @@ def planejar(origem, destino):
         else:
             art, tit = l["artista"], l["titulo"]
             arq = l["artista_arq"]
-            if l["album"]:
+            if l["album"] and not SEM_ALBUM:
                 nome = f"{l['faixa']:02d} - {arq} - {tit}{ext}"
                 l["destino"] = pasta_artista(art) / limpar(f"{art} - {l['album']}") / limpar(nome)
             else:
@@ -409,6 +422,7 @@ def main():
     ap.add_argument("--aplicar", action="store_true")
     ap.add_argument("--copiar", action="store_true")
     ap.add_argument("--desfazer", action="store_true")
+    ap.add_argument("--sem-album", action="store_true", help="sempre Artista\\Artista - Titulo.mp3, sem pasta de album")
     ap.add_argument("--sem-tags", action="store_true",
                     help="nao le as tags dos MP3 (rapido; use quando a pasta esta no Drive em nuvem)")
     ap.add_argument("--sem-internet", action="store_true",
@@ -418,7 +432,8 @@ def main():
     ap.add_argument("--incluir-sugeridos", action="store_true",
                     help="com --aplicar, move tambem as musicas sugeridas pelo Deezer (por padrao ficam paradas)")
     a = ap.parse_args()
-    global SEM_TAGS, ONLINE, BUSCAR_ARTISTA
+    global SEM_TAGS, ONLINE, BUSCAR_ARTISTA, SEM_ALBUM
+    SEM_ALBUM = a.sem_album
     SEM_TAGS = a.sem_tags
     ONLINE = not a.sem_internet
     BUSCAR_ARTISTA = a.buscar_artista
