@@ -214,7 +214,7 @@ function infoAtualizacao_() {
     notas: pr.getProperty('ATUAL_NOTAS') || '' };
 }
 
-/** O app pergunta se existe versao nova. So aparelhos Liberados recebem o link do APK. */
+/** O app pergunta se existe versao nova. Com o login, o acesso e controlado pela conta do usuario: qualquer aparelho recebe os links de atualizacao. */
 function versao_(p) {
   const id = idValido_(p.id);
   if (!id) return { ok: false, erro: 'id invalido' };
@@ -222,12 +222,12 @@ function versao_(p) {
   const info = infoAtualizacao_();
   const r = { ok: true, status: reg ? reg[1] : STATUS_AGUARDANDO, versao: info.versao, build: build_(info.versao) };
   const cat = infoCatalogo_();
-  if (r.status === STATUS_LIBERADO && cat.zipId) {
+  if (cat.zipId) {
     r.catVersao = versaoCatalogo_(cat);
     r.catUrl = 'https://drive.usercontent.google.com/download?id=' + cat.zipId + '&export=download&confirm=t';
     r.catNotas = cat.notas;
   }
-  if (r.status === STATUS_LIBERADO && info.apkId) {
+  if (info.apkId) {
     r.url = 'https://drive.usercontent.google.com/download?id=' + info.apkId + '&export=download&confirm=t';
     r.notas = info.notas;
   }
