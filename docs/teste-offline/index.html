@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#121212">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Teste Sonora">
+<title>Sonora - teste offline</title>
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icone-180.png">
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}
+body{margin:0 auto;max-width:560px;padding:calc(20px + env(safe-area-inset-top)) 18px calc(32px + env(safe-area-inset-bottom));background:#121212;color:#f2f2f2;font:16px/1.5 system-ui,sans-serif}
+h1{font-size:24px;margin:0 0 4px}h2{font-size:18px;margin:28px 0 8px}p{margin:0 0 10px;color:#bdbdbd}
+#aviso{background:#4a3500;color:#ffe2a0;padding:12px;border-radius:10px;margin:14px 0}
+ol{padding-left:22px;margin:0}li{margin:6px 0}
+button{font:inherit;font-weight:600;border:0;border-radius:10px;min-height:48px;padding:10px 16px;background:#2b2b2b;color:#fff}
+button.p{background:#f2b632;color:#1a1200;width:100%}button:disabled{opacity:.5}
+.linha{display:flex;gap:10px;margin-top:10px}.linha button{flex:1}
+.faixa{width:100%;text-align:left;margin-top:8px;font-weight:400}.faixa.on{outline:2px solid #f2b632}
+#res div{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid #2b2b2b}
+.ok{color:#7ddc8a}.nao{color:#aaa}#agora{margin-top:12px;min-height:24px}
+textarea{width:100%;height:150px;background:#1c1c1c;color:#ccc;border:1px solid #333;border-radius:10px;font:12px/1.4 monospace;padding:10px;margin-top:10px}
+</style></head><body>
+<h1>Sonora: teste offline</h1><p>São 5 faixas de teste com cerca de 40 segundos cada. Leva uns 5 minutos.</p>
+<div id="aviso" hidden></div>
+<h2>Passo a passo</h2>
+<ol><li>No iPhone, abra este link no Safari, toque em Compartilhar e em "Adicionar à Tela de Início". Abra pelo ícone.</li>
+<li>Toque em "Baixar as 5 faixas".</li><li>Feche o app. Ligue o modo avião e desligue o Wi-Fi.</li>
+<li>Abra o app de novo pelo ícone e toque na Faixa 1.</li>
+<li>Bloqueie a tela por 2 minutos. O som deve passar sozinho para as faixas 2 e 3.</li>
+<li>Feche o app de vez, abra de novo e toque em outra faixa.</li>
+<li>Volte a internet e toque em "Enviar resultado".</li></ol>
+<h2>Músicas</h2><button class="p" id="baixar">Baixar as 5 faixas</button><div id="lista"></div>
+<div id="agora" aria-live="polite"></div>
+<div class="linha"><button id="ant">Anterior</button><button id="pp">Tocar</button><button id="prox">Próxima</button></div>
+<h2>Resultado</h2><div id="res"></div>
+<div class="linha"><button class="p" id="enviar">Enviar resultado</button></div>
+<textarea id="txt" readonly aria-label="Registro do teste"></textarea>
+<div class="linha"><button id="limpar">Apagar faixas e recomeçar</button></div>
+<audio id="a" preload="auto"></audio>
+<script>
+const N=5,$=i=>document.getElementById(i),a=$('a'),urls=[];let idx=-1,auto=false;
+const instalado=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+let est={r:{},log:[],sessao:0};try{est=JSON.parse(localStorage.getItem('teste'))||est}catch(e){}
+const salvar=()=>{try{localStorage.setItem('teste',JSON.stringify(est))}catch(e){}};
+const log=t=>{est.log.push(new Date().toLocaleTimeString('pt-BR')+' '+t+(document.hidden?' [tela bloqueada/fundo]':'')+(navigator.onLine?'':' [offline]'));est.log=est.log.slice(-150);salvar();pintar()};
+const marcar=k=>{if(!est.r[k]){est.r[k]=1;salvar()}};
+const itens=[['instalado','Aberto pelo ícone instalado'],['baixou','5 faixas salvas no aparelho'],['abriuOff','App abriu sem internet'],['tocouOff','Tocou sem internet'],['trocouBloq','Trocou de faixa sozinho com a tela bloqueada'],['reabriu','Tocou depois de fechar e reabrir']];
+function texto(){return 'TESTE OFFLINE SONORA\n'+itens.map(([k,t])=>(est.r[k]?'[SIM] ':'[ainda não] ')+t).join('\n')+'\n\n'+navigator.userAgent+'\n'+(est.info||'')+'\n\n'+est.log.join('\n')}
+function pintar(){$('res').replaceChildren(...itens.map(([k,t])=>{const d=document.createElement('div'),x=document.createElement('span'),y=document.createElement('strong');x.textContent=t;y.textContent=est.r[k]?'Sim':'Ainda não';y.className=est.r[k]?'ok':'nao';d.append(x,y);return d}));$('txt').value=texto()}
+const db=()=>new Promise((ok,er)=>{const q=indexedDB.open('teste-sonora',1);q.onupgradeneeded=()=>q.result.createObjectStore('f');q.onsuccess=()=>ok(q.result);q.onerror=()=>er(q.error)});
+async function op(modo,fn){const d=await db();try{return await new Promise((ok,er)=>{const t=d.transaction('f',modo),q=fn(t.objectStore('f'));t.oncomplete=()=>ok(q.result);t.onerror=t.onabort=()=>er(t.error)})}finally{d.close()}}
+async function carregar(){for(let i=0;i<N;i++){const b=await op('readonly',s=>s.get(i));if(b&&!urls[i])urls[i]=URL.createObjectURL(new Blob([b],{type:'audio/mpeg'}))}listar()}
+function listar(){$('lista').replaceChildren(...Array.from({length:N},(_,i)=>{const b=document.createElement('button');b.className='faixa'+(i===idx?' on':'');b.textContent='Faixa '+(i+1)+(urls[i]?' (baixada)':' (não baixada)');b.disabled=!urls[i];b.onclick=()=>tocar(i,false);return b}));
+const tudo=urls.filter(Boolean).length===N;$('baixar').disabled=tudo;$('baixar').textContent=tudo?'As 5 faixas estão baixadas':'Baixar as 5 faixas';['ant','pp','prox'].forEach(i=>$(i).disabled=!tudo)}
+function tocar(i,sozinho){if(!urls[i])return;idx=i;auto=sozinho;a.src=urls[i];a.play().catch(e=>{if(e.name!=='AbortError')log('ERRO ao tocar faixa '+(i+1)+': '+e.name+' '+e.message)});
+if('mediaSession'in navigator)navigator.mediaSession.metadata=new MediaMetadata({title:'Faixa '+(i+1),artist:'Teste Sonora',artwork:[{src:'icone-512.png',sizes:'512x512',type:'image/png'}]});listar()}
+const pular=d=>tocar((Math.max(idx,0)+d+N)%N,false);
+const alternar=()=>{if(idx<0)tocar(0,false);else if(a.paused)a.play().catch(e=>log('ERRO ao retomar: '+e.name));else a.pause()};
+a.addEventListener('playing',()=>{if(!navigator.onLine)marcar('tocouOff');if(auto&&document.hidden)marcar('trocouBloq');if(est.sessaoBaixou&&est.sessao>est.sessaoBaixou)marcar('reabriu');log('tocando faixa '+(idx+1)+(auto?' (troca automática)':''));auto=false;$('pp').textContent='Pausar';$('agora').textContent='Tocando: Faixa '+(idx+1)});
+a.addEventListener('pause',()=>{$('pp').textContent='Tocar';if(!a.ended)log('pausou em '+Math.round(a.currentTime)+'s')});
+a.addEventListener('ended',()=>{const n=(idx+1)%N;tocar(n,true);log('faixa terminou')});
+a.addEventListener('error',()=>log('ERRO de áudio, código '+(a.error&&a.error.code)));
+document.addEventListener('visibilitychange',()=>log(document.hidden?'saiu da tela':'voltou para a tela'));
+$('pp').onclick=alternar;$('ant').onclick=()=>pular(-1);$('prox').onclick=()=>pular(1);
+if('mediaSession'in navigator)for(const[k,f]of[['play',()=>{if(a.paused)alternar()}],['pause',()=>a.pause()],['nexttrack',()=>pular(1)],['previoustrack',()=>pular(-1)]])try{navigator.mediaSession.setActionHandler(k,f)}catch(e){}
+$('baixar').onclick=async()=>{$('baixar').disabled=true;try{let p=false;if(navigator.storage&&navigator.storage.persist)p=await navigator.storage.persist();
+for(let i=0;i<N;i++){$('baixar').textContent='Baixando '+(i+1)+' de '+N+'...';const r=await fetch('faixa'+(i+1)+'.mp3');if(!r.ok)throw Error('HTTP '+r.status);const b=await r.arrayBuffer();await op('readwrite',s=>s.put(b,i))}
+await carregar();est.sessaoBaixou=est.sessao;marcar('baixou');log('5 faixas salvas; armazenamento persistente: '+(p?'sim':'não'))}catch(e){listar();log('ERRO ao baixar: '+e.message);$('agora').textContent='Não baixou. Confira a internet e tente de novo.'}};
+$('enviar').onclick=async()=>{const t=texto();try{if(navigator.share){await navigator.share({text:t});return}await navigator.clipboard.writeText(t);$('enviar').textContent='Resultado copiado'}catch(e){if(e.name!=='AbortError'){$('txt').focus();$('txt').select()}}};
+$('limpar').onclick=async()=>{a.pause();await op('readwrite',s=>s.clear());localStorage.removeItem('teste');location.reload()};
+(async()=>{est.sessao++;est.info='Instalado: '+(instalado()?'sim':'não');if(instalado())marcar('instalado');
+if(!instalado()){$('aviso').hidden=false;$('aviso').textContent='Você abriu pelo navegador. Para o teste valer, instale na tela inicial e abra pelo ícone antes de baixar.'}
+if(!navigator.onLine)marcar('abriuOff');log('abriu o app');
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(e=>log('ERRO service worker: '+e.message));
+try{await carregar()}catch(e){listar();log('ERRO ao ler faixas: '+e)}pintar()})();
+</script></body></html>
