@@ -23,7 +23,7 @@ String urlAudioDireto(String fileId) =>
 const String urlControle = 'https://script.google.com/macros/s/AKfycbyXh50EaxHMiVv4BqbFNcSZ0RmEztszXWt8LTZT_QJoLLKBgT62ffHmdxwEXaUEH17D/exec';
 
 /// Versao mostrada na tela Inicio e enviada ao painel. Manter igual ao pubspec.yaml.
-const String versaoApp = '0.8.1+15';
+const String versaoApp = '0.9.0+16';
 
 /// Radio Onda Plural (AzuraCast). Deixe urlRadioStream VAZIO para esconder a radio no app.
 /// urlRadioStream: endereco do audio ao vivo, ex.: 'https://SEU-ENDERECO/listen/onda_plural/radio.mp3'
