@@ -7,6 +7,8 @@ import 'config.dart';
 import 'downloads_tela.dart';
 import 'player.dart';
 import 'playlists.dart';
+import 'radio.dart';
+import 'radio_tela.dart';
 import 'widgets.dart';
 
 /// Estrutura principal: 3 abas (Inicio, Buscar, Biblioteca) + mini-player.
@@ -111,6 +113,9 @@ class AbaInicio extends StatelessWidget {
           ),
         ]),
       ),
+      if (RadioService.i.disponivel)
+        const Padding(
+            padding: EdgeInsets.fromLTRB(20, 0, 20, 12), child: CartaoRadio()),
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 20),
         child: GridView.builder(

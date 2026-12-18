@@ -8,6 +8,7 @@ import 'biblioteca_usuario.dart';
 import 'catalogo.dart';
 import 'config.dart';
 import 'downloads.dart';
+import 'radio.dart';
 import 'telemetria.dart';
 
 /// Player unico do app: fila, tocar/pausar, proxima/anterior, embaralhar,
@@ -31,6 +32,7 @@ class PlayerService extends ChangeNotifier {
   List<Faixa> _fila = [];
   int _indice = -1;
   bool embaralhar = false;
+  bool modoRadio = false; // true enquanto toca a Radio Onda Plural (ao vivo)
   int repetir = 0; // 0 = nao, 1 = fila toda, 2 = uma faixa
   String? erro;
   Timer? _sono;
@@ -62,6 +64,10 @@ class PlayerService extends ChangeNotifier {
           alvo == null ? -1 : baixadas.indexWhere((f) => f.id == alvo.id);
       lista = baixadas;
       indice = novo < 0 ? 0 : novo;
+    }
+    if (modoRadio) {
+      modoRadio = false;
+      RadioService.i.parar();
     }
     _fila = List.of(lista);
     embaralhar = aleatorio;
@@ -100,6 +106,34 @@ class PlayerService extends ChangeNotifier {
     if (local != null) return AudioSource.file(local, tag: item);
     final url = direto ? urlAudioDireto(f.id) : urlAudio(f.id, _appId);
     return AudioSource.uri(Uri.parse(url), tag: item);
+  }
+
+  /// Toca a Radio Onda Plural ao vivo (o mini-player e a notificacao funcionam como nas musicas).
+  Future<void> tocarRadio() async {
+    if (urlRadioStream.isEmpty) return;
+    if (!modoRadio) RadioService.i.iniciar();
+    modoRadio = true;
+    _fila = [Faixa('radio', 'Rádio Onda Plural', 'Ao vivo', '', null, null)];
+    _indice = 0;
+    embaralhar = false;
+    erro = null;
+    _marcado = 'radio'; // nao entra em "tocadas recentemente" nem na telemetria
+    _direto.clear();
+    notifyListeners();
+    try {
+      _fonte = ConcatenatingAudioSource(children: [
+        AudioSource.uri(Uri.parse(urlRadioStream),
+            tag: MediaItem(
+                id: 'radio', title: 'Rádio Onda Plural', artist: 'Ao vivo'))
+      ]);
+      await _audio.setLoopMode(LoopMode.off);
+      await _audio.setShuffleModeEnabled(false);
+      await _audio.setAudioSource(_fonte);
+      _audio.play();
+    } catch (e) {
+      erro = 'Nao foi possivel tocar a radio: $e';
+    }
+    notifyListeners();
   }
 
   LoopMode _modoRepetir() => switch (repetir) {
@@ -175,12 +209,13 @@ class PlayerService extends ChangeNotifier {
   }
 
   Future<void> proxima() async {
-    if (_fila.isEmpty) return;
+    if (_fila.isEmpty || modoRadio) return;
     await _audio.seekToNext();
     if (!_audio.playing) _audio.play();
   }
 
   Future<void> anterior() async {
+    if (modoRadio) return;
     if ((await _audio.position).inSeconds > 3) {
       await _audio.seek(Duration.zero);
     } else {
@@ -205,7 +240,7 @@ class PlayerService extends ChangeNotifier {
 
   /// Poe a musica logo depois da que esta tocando (com embaralhar ligado a ordem e aleatoria).
   void tocarAProxima(Faixa f) {
-    if (_fila.isEmpty) {
+    if (_fila.isEmpty || modoRadio) {
       tocarLista([f], 0);
       return;
     }
@@ -217,7 +252,7 @@ class PlayerService extends ChangeNotifier {
 
   /// Poe a musica no fim da fila.
   void adicionarNaFila(Faixa f) {
-    if (_fila.isEmpty) {
+    if (_fila.isEmpty || modoRadio) {
       tocarLista([f], 0);
       return;
     }

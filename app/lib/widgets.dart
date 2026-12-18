@@ -1,3 +1,5 @@
+import 'radio.dart';
+import 'radio_tela.dart';
 import 'dart:math' as math;
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
@@ -328,7 +330,7 @@ class MiniPlayer extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = PlayerService.instancia;
     return ListenableBuilder(
-      listenable: p,
+      listenable: Listenable.merge([p, RadioService.i]),
       builder: (context, _) {
         final f = p.atual;
         if (f == null) return const SizedBox.shrink();
@@ -342,16 +344,22 @@ class MiniPlayer extends StatelessWidget {
                     context,
                     MaterialPageRoute(
                         fullscreenDialog: true,
-                        builder: (_) => const PlayerTela()));
+                        builder: (_) => p.modoRadio ? const RadioTela() : const PlayerTela()));
               }
             },
             child: InkWell(
             onTap: () => Navigator.push(
                 context,
                 MaterialPageRoute(
-                    fullscreenDialog: true, builder: (_) => const PlayerTela())),
+                    fullscreenDialog: true, builder: (_) => p.modoRadio ? const RadioTela() : const PlayerTela())),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              StreamBuilder<Duration>(
+              p.modoRadio
+                  ? const LinearProgressIndicator(
+                      value: 1,
+                      minHeight: 2,
+                      color: Colors.redAccent,
+                      backgroundColor: Color(0xFF444444))
+                  : StreamBuilder<Duration>(
                 stream: p.posicao,
                 builder: (_, ps) => StreamBuilder<Duration?>(
                   stream: p.duracao,
@@ -371,17 +379,20 @@ class MiniPlayer extends StatelessWidget {
                 child: Row(children: [
                   Hero(
                       tag: 'capa-player',
-                      child: capa(f.artista, tamanho: 40, foto: f.foto)),
+                      child: p.modoRadio
+                          ? capa(RadioService.i.artista.isEmpty ? 'Rádio Onda Plural' : RadioService.i.artista,
+                              tamanho: 40, foto: RadioService.i.arte)
+                          : capa(f.artista, tamanho: 40, foto: f.foto)),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(f.tituloCompleto,
+                          Text(p.modoRadio && RadioService.i.musica.isNotEmpty ? RadioService.i.musica : f.tituloCompleto,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(fontSize: 14)),
-                          Text(p.erro ?? f.artista,
+                          Text(p.erro ?? (p.modoRadio ? 'Rádio Onda Plural · ao vivo' : f.artista),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
@@ -391,7 +402,7 @@ class MiniPlayer extends StatelessWidget {
                                       : cinzaTexto)),
                         ]),
                   ),
-                  IconButton(
+                  if (!p.modoRadio) IconButton(
                       tooltip: 'Anterior',
                       icon: const Icon(Icons.skip_previous),
                       onPressed: p.anterior),
@@ -400,7 +411,7 @@ class MiniPlayer extends StatelessWidget {
                       iconSize: 30,
                       icon: Icon(p.tocando ? Icons.pause : Icons.play_arrow),
                       onPressed: p.alternar),
-                  IconButton(
+                  if (!p.modoRadio) IconButton(
                       tooltip: 'Proxima',
                       icon: const Icon(Icons.skip_next),
                       onPressed: p.proxima),
