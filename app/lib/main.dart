@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:just_audio_background/just_audio_background.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'login.dart';
 import 'splash.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await LoginService.i.prepararFirebase();
   // Servico de audio em primeiro plano: mantem a musica e a troca de faixa
   // funcionando com a tela apagada ou o app em segundo plano.
   await JustAudioBackground.init(

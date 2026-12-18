@@ -272,6 +272,22 @@ class PlayerService extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Para tudo e esvazia a fila (usado ao sair da conta).
+  Future<void> pararTudo() async {
+    _sono?.cancel();
+    _sono = null;
+    sonoAte = null;
+    try {
+      if (modoRadio) RadioService.i.parar();
+      await _audio.stop();
+    } catch (_) {}
+    _fila = [];
+    _indice = -1;
+    modoRadio = false;
+    erro = null;
+    notifyListeners();
+  }
+
   /// Timer para dormir: pausa a musica depois de [d]. null cancela.
   void agendarSono(Duration? d) {
     _sono?.cancel();

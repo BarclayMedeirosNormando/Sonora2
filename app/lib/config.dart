@@ -5,9 +5,14 @@ const String urlBackend = 'https://sonora-backend-99445390129.us-central1.run.ap
 
 /// De onde o audio e buscado. Sem backend configurado, tenta o link direto do
 /// Drive (no navegador costuma falhar por CORS; no Android funciona).
-String urlAudio(String fileId, [String? appId]) => urlBackend.isEmpty
+String urlAudio(String fileId, [String? appId, bool download = false]) => urlBackend.isEmpty
     ? urlAudioDireto(fileId)
-    : '$urlBackend/midia/$fileId?appId=${Uri.encodeQueryComponent(appId ?? '')}';
+    : '$urlBackend/midia/$fileId?appId=${Uri.encodeQueryComponent(appId ?? '')}'
+        '${sessaoAtual.isEmpty ? '' : '&s=${Uri.encodeQueryComponent(sessaoAtual)}'}'
+        '${download ? '&dl=1' : ''}';
+
+/// Sessao do usuario logado (preenchida pelo LoginService). Vai em ?s= nas URLs de audio.
+String sessaoAtual = '';
 
 /// Link direto do Drive (reserva, caso o backend falhe).
 String urlAudioDireto(String fileId) =>

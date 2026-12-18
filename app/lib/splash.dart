@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
-import 'acesso.dart';
-import 'acesso_tela.dart';
+import 'login.dart';
 import 'biblioteca_usuario.dart';
 import 'catalogo.dart';
 import 'downloads.dart';
@@ -30,14 +29,14 @@ class _SplashState extends State<Splash> {
         MinhaBiblioteca.i.carregar(),
         DownloadService.i.carregar(),
         Future<void>.delayed(const Duration(milliseconds: 1200)),
-        AcessoService.i.validar(),
+        LoginService.i.iniciar(),
       ]);
       if (!mounted) return;
       final cat = res[0] as Catalogo;
-      final acesso = res[4] as EstadoAcesso;
-      if (acesso != EstadoAcesso.liberado) {
+      final logado = res[4] as bool;
+      if (!logado) {
         Navigator.pushReplacement(
-            context, MaterialPageRoute(builder: (_) => TelaAcesso(acesso, cat)));
+            context, MaterialPageRoute(builder: (_) => TelaLogin(cat)));
         return;
       }
       TelemetriaService.i.iniciar();

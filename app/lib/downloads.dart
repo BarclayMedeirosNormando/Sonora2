@@ -5,6 +5,7 @@ import 'acesso.dart';
 import 'armazenamento.dart';
 import 'catalogo.dart';
 import 'config.dart';
+import 'login.dart';
 
 class Baixada {
   final Faixa faixa;
@@ -104,6 +105,7 @@ class DownloadService extends ChangeNotifier {
   /// Poe varias faixas na fila. Devolve quantas realmente entraram.
   int baixarVarias(List<Faixa> faixas) {
     if (!suportaDownload) return 0;
+    if (!LoginService.i.premium) return 0; // offline e do plano Premium
     var n = 0;
     for (final f in faixas) {
       if (estaBaixada(f.id) || estaNaFila(f.id)) continue;
@@ -142,7 +144,7 @@ class DownloadService extends ChangeNotifier {
       _pasta ??= await pastaDownloads();
       final appId = await AcessoService.i.obterId();
       final bytes = await baixarArquivo(
-        urlAudio(f.id, appId),
+        urlAudio(f.id, appId, true),
         '$_pasta/$arquivo',
         aoProgresso: (rec, total) {
           final novo = total == null ? null : rec / total;

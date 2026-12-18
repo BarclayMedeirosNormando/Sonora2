@@ -5,6 +5,7 @@ import 'biblioteca_usuario.dart';
 import 'catalogo.dart';
 import 'config.dart';
 import 'downloads_tela.dart';
+import 'login.dart';
 import 'player.dart';
 import 'playlists.dart';
 import 'radio.dart';
@@ -102,6 +103,11 @@ class AbaInicio extends StatelessWidget {
             child: Text(_saudacao,
                 style:
                     const TextStyle(fontSize: 24, fontWeight: FontWeight.w700)),
+          ),
+          IconButton(
+            tooltip: 'Conta',
+            icon: const Icon(Icons.account_circle_outlined),
+            onPressed: () => abrirConta(context, cat),
           ),
           GestureDetector(
             onTap: () => verificarTudo(context, manual: true, aoAtualizarCatalogo: aoAtualizarCatalogo),

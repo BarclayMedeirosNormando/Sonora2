@@ -35,3 +35,13 @@ plano_organizar.csv
 
 renomear_manual_log.csv
 limpar_pastas_log.csv
+
+# login: configuracao local do Firebase (nao subir)
+app/android/app/google-services.json
+
+# copias de seguranca e arquivos gerados
+*.bak
+*.bak_*
+*.bak[0-9]
+app/android/build/
+Relatorio_Viagem_Tecnica_8a_Regional.docx

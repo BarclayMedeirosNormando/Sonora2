@@ -3,6 +3,7 @@ import 'radio_tela.dart';
 import 'dart:math' as math;
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'login.dart';
 import 'package:flutter/services.dart';
 import 'package:palette_generator/palette_generator.dart';
 import 'biblioteca_usuario.dart';
@@ -477,8 +478,9 @@ void menuFaixa(BuildContext context, Faixa f, {Playlist? daPlaylist}) {
                   leading: const Icon(Icons.download_for_offline_outlined),
                   title: const Text('Baixar para ouvir offline'),
                   onTap: () {
-                    dl.baixar(f);
+                    final ok = LoginService.i.avisarSePrecisaPremium(ctx);
                     Navigator.pop(ctx);
+                    if (ok) dl.baixar(f);
                   },
                 ),
             ListTile(

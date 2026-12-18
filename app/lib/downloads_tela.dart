@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'catalogo.dart';
 import 'downloads.dart';
+import 'login.dart';
 import 'player.dart';
 import 'widgets.dart';
 
@@ -14,6 +15,7 @@ Future<void> baixarLote(BuildContext context, List<Faixa> faixas,
         content: Text('Downloads funcionam só no app do celular.')));
     return;
   }
+  if (!LoginService.i.avisarSePrecisaPremium(context)) return;
   final pendentes =
       faixas.where((f) => !dl.estaBaixada(f.id) && !dl.estaNaFila(f.id)).toList();
   if (pendentes.isEmpty) {
