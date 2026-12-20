@@ -45,11 +45,21 @@ class LoginService extends ChangeNotifier {
   bool get logado => sessaoAtual.isNotEmpty;
   bool get premium => plano == 'premium';
 
-  /// Chamado no main(). No navegador (PWA) o login ainda nao esta configurado.
+  /// Configuracao publica do app web do Firebase (a chave de API do Firebase nao e secreta;
+  /// quem protege os dados sao as regras do projeto e os dominios autorizados).
+  static const _opcoesWeb = FirebaseOptions(
+    apiKey: 'AIzaSyD4-3cn15JdAXPt741UGbNQX-Sr0op4rro',
+    authDomain: 'sonora2.firebaseapp.com',
+    projectId: 'sonora2',
+    storageBucket: 'sonora2.firebasestorage.app',
+    messagingSenderId: '217223728481',
+    appId: '1:217223728481:web:90a09b56ba491a15640920',
+  );
+
+  /// Chamado no main(). No navegador (PWA) usa a configuracao web acima.
   Future<void> prepararFirebase() async {
-    if (kIsWeb) return;
     try {
-      await Firebase.initializeApp();
+      await Firebase.initializeApp(options: kIsWeb ? _opcoesWeb : null);
       firebaseOk = true;
     } catch (_) {
       firebaseOk = false;

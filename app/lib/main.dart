@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:just_audio_background/just_audio_background.dart';
@@ -10,19 +11,22 @@ Future<void> main() async {
   await LoginService.i.prepararFirebase();
   // Servico de audio em primeiro plano: mantem a musica e a troca de faixa
   // funcionando com a tela apagada ou o app em segundo plano.
-  await JustAudioBackground.init(
-    androidNotificationChannelId: 'br.sonora2.audio',
-    androidNotificationChannelName: 'Sonora',
-    androidNotificationOngoing: true,
-    // sem botoes de avancar/voltar 10s: o app nao usa e eles quebravam a
-    // notificacao no Android 13+ (icone de CustomAction ausente)
-    fastForwardInterval: Duration.zero,
-    rewindInterval: Duration.zero,
-  );
-  // Android 13+: pede permissao para mostrar a notificacao de midia.
-  try {
-    await Permission.notification.request();
-  } catch (_) {}
+  // No navegador (PWA) nao ha servico em primeiro plano nem notificacao: toca direto.
+  if (!kIsWeb) {
+    await JustAudioBackground.init(
+      androidNotificationChannelId: 'br.sonora2.audio',
+      androidNotificationChannelName: 'Sonora',
+      androidNotificationOngoing: true,
+      // sem botoes de avancar/voltar 10s: o app nao usa e eles quebravam a
+      // notificacao no Android 13+ (icone de CustomAction ausente)
+      fastForwardInterval: Duration.zero,
+      rewindInterval: Duration.zero,
+    );
+    // Android 13+: pede permissao para mostrar a notificacao de midia.
+    try {
+      await Permission.notification.request();
+    } catch (_) {}
+  }
   runApp(const SonoraApp());
 }
 
