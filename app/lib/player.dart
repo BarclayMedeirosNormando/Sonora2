@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 import 'package:just_audio/just_audio.dart';
 import 'package:just_audio_background/just_audio_background.dart';
 import 'acesso.dart';
@@ -28,7 +30,6 @@ class PlayerService extends ChangeNotifier {
   ConcatenatingAudioSource _fonte = ConcatenatingAudioSource(children: []);
   String _appId = '';
   String? _marcado; // faixa ja registrada como recente/telemetria
-  final Set<String> _direto = {}; // faixas que ja cairam para o link direto do Drive
   List<Faixa> _fila = [];
   int _indice = -1;
   bool embaralhar = false;
@@ -73,7 +74,6 @@ class PlayerService extends ChangeNotifier {
     embaralhar = aleatorio;
     erro = null;
     _marcado = null;
-    _direto.clear();
     final alvo = aleatorio ? _rng.nextInt(_fila.length) : indice;
     _indice = alvo;
     _marcarInicio(_fila[alvo]);
@@ -93,7 +93,7 @@ class PlayerService extends ChangeNotifier {
     notifyListeners();
   }
 
-  AudioSource _fonteDe(Faixa f, {bool direto = false}) {
+  AudioSource _fonteDe(Faixa f) {
     final item = MediaItem(
       id: f.id,
       title: f.tituloCompleto,
@@ -104,7 +104,7 @@ class PlayerService extends ChangeNotifier {
     );
     final local = DownloadService.i.caminho(f.id);
     if (local != null) return AudioSource.file(local, tag: item);
-    final url = direto ? urlAudioDireto(f.id) : urlAudio(f.id, _appId);
+    final url = urlAudio(f.id, _appId);
     return AudioSource.uri(Uri.parse(url), tag: item);
   }
 
@@ -118,7 +118,6 @@ class PlayerService extends ChangeNotifier {
     embaralhar = false;
     erro = null;
     _marcado = 'radio'; // nao entra em "tocadas recentemente" nem na telemetria
-    _direto.clear();
     notifyListeners();
     try {
       _fonte = ConcatenatingAudioSource(children: [
@@ -157,28 +156,48 @@ class PlayerService extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Falha ao abrir uma faixa: tenta uma vez o link direto do Drive; senao pula.
+  /// Falha ao abrir uma faixa: descobre o motivo no servidor (limite diario, sessao
+  /// expirada, conta bloqueada) e mostra uma mensagem clara; senao pula a faixa.
   void _erroNativo(Object e, StackTrace st) {
     final i = _audio.currentIndex; // PlayerException nao informa o indice; a faixa com erro e a atual
-    if (i != null && i >= 0 && i < _fila.length && _direto.add(_fila[i].id)) {
-      _trocarPorDireto(i);
+    _diagnosticarErro(e, i);
+  }
+
+  Future<void> _diagnosticarErro(Object e, int? i) async {
+    String? motivo;
+    if (i != null &&
+        i >= 0 &&
+        i < _fila.length &&
+        urlBackend.isNotEmpty &&
+        DownloadService.i.caminho(_fila[i].id) == null) {
+      try {
+        final r = await http
+            .get(Uri.parse(urlAudio(_fila[i].id, _appId)), headers: {'Range': 'bytes=0-0'})
+            .timeout(const Duration(seconds: 8));
+        if (r.statusCode >= 400) {
+          String? cod;
+          try {
+            cod = (jsonDecode(r.body) as Map)['erro']?.toString();
+          } catch (_) {}
+          if (r.statusCode == 429 && cod == 'limite_diario') {
+            motivo = 'Limite diario de musicas atingido. Volte amanha ou assine o Premium.';
+          } else if (r.statusCode == 401) {
+            motivo = 'Sua sessao expirou. Saia da conta e entre de novo.';
+          } else if (cod == 'conta_bloqueada') {
+            motivo = 'Esta conta esta bloqueada.';
+          }
+        }
+      } catch (_) {}
+    }
+    if (motivo != null) {
+      erro = motivo;
+      notifyListeners();
+      await _audio.pause();
       return;
     }
     erro = 'Nao foi possivel tocar: $e';
     notifyListeners();
     if (_audio.hasNext) _audio.seekToNext();
-  }
-
-  Future<void> _trocarPorDireto(int i) async {
-    try {
-      await _fonte.removeAt(i);
-      await _fonte.insert(i, _fonteDe(_fila[i], direto: true));
-      await _audio.seek(Duration.zero, index: i);
-      _audio.play();
-    } catch (e) {
-      erro = 'Nao foi possivel tocar: $e';
-      notifyListeners();
-    }
   }
 
   Future<void> tocarIndice(int i) async {
