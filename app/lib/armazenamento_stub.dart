@@ -2,6 +2,7 @@ const bool suportaDownload = false;
 
 Future<String> pastaDownloads() async => throw UnsupportedError('web');
 Future<bool> arquivoExiste(String caminho) async => false;
+Future<String?> urlLocal(String caminho) async => null;
 Future<void> apagarArquivo(String caminho) async {}
 Future<int> baixarArquivo(
   String url,

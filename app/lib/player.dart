@@ -102,8 +102,12 @@ class PlayerService extends ChangeNotifier {
           ? Uri.parse(f.foto!)
           : null,
     );
-    final local = DownloadService.i.caminho(f.id);
-    if (local != null) return AudioSource.file(local, tag: item);
+    final local = DownloadService.i.fonteLocal(f.id);
+    if (local != null) {
+      return kIsWeb
+          ? AudioSource.uri(Uri.parse(local), tag: item)
+          : AudioSource.file(local, tag: item);
+    }
     final url = urlAudio(f.id, _appId);
     return AudioSource.uri(Uri.parse(url), tag: item);
   }

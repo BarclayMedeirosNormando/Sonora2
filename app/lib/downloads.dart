@@ -47,6 +47,17 @@ class DownloadService extends ChangeNotifier {
   /// 0..1 enquanto baixa; null se ainda esta na fila ou sem tamanho conhecido.
   double? progresso(String id) => _progresso[id];
 
+  /// Endereco para tocar a faixa baixada: arquivo no celular, blob: no navegador.
+  String? fonteLocal(String id) => kIsWeb ? _urls[id] : caminho(id);
+
+  final Map<String, String> _urls = {}; // so web: id -> blob:
+
+  Future<void> _prepararUrl(Baixada b) async {
+    if (!kIsWeb) return;
+    final u = await urlLocal('$_pasta/${b.arquivo}');
+    if (u != null) _urls[b.faixa.id] = u;
+  }
+
   /// Caminho do arquivo local se a faixa estiver baixada.
   String? caminho(String id) {
     final b = _baixadas[id];
@@ -69,6 +80,7 @@ class DownloadService extends ChangeNotifier {
             m['arquivo'] as String, (m['bytes'] as num).toInt());
         if (await arquivoExiste('$_pasta/${b.arquivo}')) {
           _baixadas[b.faixa.id] = b;
+          await _prepararUrl(b);
         }
       }
       notifyListeners();
@@ -157,10 +169,13 @@ class DownloadService extends ChangeNotifier {
         cancelado: () => _cancelados.contains(f.id),
       );
       _baixadas.remove(f.id);
-      final novas = {f.id: Baixada(f, arquivo, bytes), ..._baixadas};
+      final nova = Baixada(f, arquivo, bytes);
+      final novas = {f.id: nova, ..._baixadas};
       _baixadas
         ..clear()
         ..addAll(novas);
+      _urls.remove(f.id);
+      await _prepararUrl(nova);
       await _salvar();
     } catch (e) {
       if (!_cancelados.contains(f.id)) {
@@ -194,6 +209,7 @@ class DownloadService extends ChangeNotifier {
   Future<void> remover(String id) async {
     final c = caminho(id);
     _baixadas.remove(id);
+    _urls.remove(id);
     if (c != null) await apagarArquivo(c);
     await _salvar();
   }
@@ -203,6 +219,7 @@ class DownloadService extends ChangeNotifier {
     for (final id in ids) {
       final c = caminho(id);
       _baixadas.remove(id);
+      _urls.remove(id);
       if (c != null) await apagarArquivo(c);
     }
     await _salvar();

@@ -13,6 +13,9 @@ Future<String> pastaDownloads() async {
 
 Future<bool> arquivoExiste(String caminho) => File(caminho).exists();
 
+/// So a versao web precisa converter o arquivo guardado em um endereco tocavel.
+Future<String?> urlLocal(String caminho) async => null;
+
 Future<void> apagarArquivo(String caminho) async {
   try {
     final f = File(caminho);

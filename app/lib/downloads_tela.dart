@@ -114,7 +114,7 @@ class ListaBaixadas extends StatelessWidget {
           child: Padding(
         padding: EdgeInsets.all(32),
         child: Text(
-            'Downloads para ouvir offline funcionam só no app do celular.',
+            'Downloads para ouvir offline não estão disponíveis neste aparelho.',
             textAlign: TextAlign.center,
             style: TextStyle(color: cinzaTexto)),
       ));
