@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'acesso.dart';
 import 'armazenamento.dart';
@@ -56,6 +57,23 @@ class DownloadService extends ChangeNotifier {
     if (!kIsWeb) return;
     final u = await urlLocal('$_pasta/${b.arquivo}');
     if (u != null) _urls[b.faixa.id] = u;
+    _guardarCatalogo(b.faixa);
+  }
+
+  /// So web: abre o arquivo do artista e a foto uma vez para o navegador
+  /// guardar os dois e a pagina do artista abrir sem internet.
+  void _guardarCatalogo(Faixa f) {
+    () async {
+      try {
+        await rootBundle.loadString('assets/catalogo/artistas/${f.artistaId}.json');
+      } catch (_) {}
+      final foto = f.foto;
+      if (foto != null && foto.isNotEmpty && !foto.startsWith('http')) {
+        try {
+          await rootBundle.load('assets/catalogo/fotos/$foto');
+        } catch (_) {}
+      }
+    }();
   }
 
   /// Caminho do arquivo local se a faixa estiver baixada.
