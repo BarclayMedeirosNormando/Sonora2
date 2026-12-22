@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sonora - Corrigir artistas</title>
+<style>
+  :root { --fundo:#121212; --card:#1c1c1c; --borda:#2e2e2e; --texto:#eee; --suave:#9a9a9a; --verde:#1db954; --amarelo:#e8b73a; --verm:#e5484d; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--fundo); color:var(--texto); font:14px/1.4 system-ui, Segoe UI, sans-serif; }
+  header { position:sticky; top:0; z-index:5; background:#181818; border-bottom:1px solid var(--borda); padding:12px 20px; }
+  h1 { margin:0 0 8px; font-size:18px; }
+  .linha { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+  button, select, input { font:inherit; color:var(--texto); background:#262626; border:1px solid var(--borda); border-radius:8px; padding:7px 12px; }
+  button { cursor:pointer; }
+  button:hover { border-color:#555; }
+  button.prim { background:var(--verde); color:#000; border-color:var(--verde); font-weight:600; }
+  button:disabled { opacity:.45; cursor:default; }
+  input[type=text] { width:100%; padding:5px 8px; }
+  .busca { width:220px; }
+  main { padding:14px 20px 80px; }
+  table { width:100%; border-collapse:collapse; background:var(--card); border:1px solid var(--borda); border-radius:10px; overflow:hidden; }
+  th, td { padding:7px 9px; border-bottom:1px solid var(--borda); text-align:left; vertical-align:middle; }
+  th { background:#202020; font-weight:600; color:var(--suave); font-size:12px; text-transform:uppercase; letter-spacing:.04em; }
+  td.arq { max-width:340px; word-break:break-word; }
+  td.arq small { color:var(--suave); display:block; }
+  .tag { display:inline-block; padding:2px 8px; border-radius:999px; font-size:12px; font-weight:600; }
+  .alta { background:#123d24; color:#6ee79a; }
+  .media { background:#47390f; color:var(--amarelo); }
+  .suave { color:var(--suave); }
+  #msg { margin:10px 0; padding:10px 14px; border-radius:8px; background:#1d2b22; border:1px solid #2c4a37; display:none; }
+  #msg.erro { background:#33191a; border-color:#5a2a2c; }
+  .barra { height:6px; background:#2a2a2a; border-radius:4px; overflow:hidden; margin-top:6px; }
+  .barra div { height:100%; background:var(--verde); width:0; transition:width .3s; }
+  .pag { display:flex; gap:10px; align-items:center; margin:12px 0; }
+  .nada { padding:40px; text-align:center; color:var(--suave); }
+  .abas { display:flex; gap:6px; margin:0 0 10px; }
+  .abas button { border-radius:8px 8px 0 0; }
+  .abas button.ativa { background:var(--verde); color:#000; border-color:var(--verde); font-weight:600; }
+  .oculta { display:none !important; }
+  .dica { margin:0 0 10px; color:var(--suave); }
+  td.arq.cert { max-width:340px; }
+  select.manter { width:100%; }
+  #log { background:#0c0c0c; border:1px solid var(--borda); border-radius:8px; padding:10px; height:380px; overflow:auto;
+         white-space:pre-wrap; font:12px/1.35 Consolas, monospace; color:#cfcfcf; margin-top:12px; }
+  .estadoTarefa { margin-top:10px; }
+  .sem { background:#3a2a4a; color:#c9a7ff; }
+  .abas { flex-wrap:wrap; }
+  button.play { padding:2px 9px; margin-right:6px; border-radius:999px; }
+  button.play.tocando { background:var(--verde); color:#000; }
+  #player { position:fixed; left:0; right:0; bottom:0; background:#181818; border-top:1px solid var(--borda); padding:8px 20px; display:none; z-index:9; align-items:center; gap:12px; }
+  #player audio { flex:1; height:32px; }
+  .cards { display:grid; grid-template-columns:repeat(auto-fill,minmax(170px,1fr)); gap:10px; margin-bottom:14px; }
+  .cartao { background:var(--card); border:1px solid var(--borda); border-radius:10px; padding:12px; }
+  .cartao b { display:block; font-size:22px; }
+  .cartao span { color:var(--suave); font-size:12px; }
+  textarea { width:100%; height:260px; background:#0c0c0c; color:var(--texto); border:1px solid var(--borda); border-radius:8px; padding:8px; font:13px/1.35 Consolas, monospace; }
+  td.num { text-align:right; white-space:nowrap; }
+  label.campo { display:flex; flex-direction:column; gap:3px; color:var(--suave); font-size:12px; }
+  label.campo input { width:110px; }
+  .ok { color:#6ee79a; } .mau { color:#ff8a8d; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Sonora - Corrigir artistas e títulos</h1>
+  <div class="abas">
+    <button id="aba-visao" data-aba="visao">Visão geral</button>
+    <button id="aba-corr" class="ativa" data-aba="corr">Correções</button>
+    <button id="aba-dup" data-aba="dup">Duplicadas</button>
+    <button id="aba-unir" data-aba="unir">Unir artistas</button>
+    <button id="aba-curtas" data-aba="curtas">Curtas e vazias</button>
+    <button id="aba-imp" data-aba="imp">Importar músicas</button>
+    <button id="aba-app" data-aba="app">Atualizar o app</button>
+    <button id="aba-custo" data-aba="custo">Uso e custo</button>
+  </div>
+  <div class="linha" id="barraCorr">
+    <select id="fConf"><option value="">Todas as confianças</option><option value="alta">Só ALTA</option><option value="media">Só MÉDIA</option><option value="sem">Só SEM ARTISTA</option></select>
+    <input id="fBusca" class="busca" type="text" placeholder="Buscar pasta, arquivo ou artista...">
+    <button id="bAltas">Marcar todas ALTAS</button>
+    <button id="bPagina">Marcar esta página</button>
+    <button id="bLimpar">Desmarcar tudo</button>
+    <button id="bIgnorar">Ignorar marcadas</button>
+    <button id="bReanalisar">Analisar de novo</button>
+    <span style="flex:1"></span>
+    <span id="contador" class="suave"></span>
+    <button id="bAplicar" class="prim" disabled>Aplicar marcadas</button>
+  </div>
+  <div id="progresso" style="display:none"><span class="suave" id="progTxt"></span><div class="barra"><div id="progBarra"></div></div></div>
+</header>
+<main>
+  <div id="msg"></div>
+  <div id="lotes" class="linha suave" style="margin-bottom:10px"></div>
+
+  <section id="painel-corr">
+    <div id="tabela"></div>
+    <div class="pag"><button id="pAnt">← Anterior</button><span id="pInfo" class="suave"></span><button id="pProx">Próxima →</button></div>
+  </section>
+
+  <section id="painel-dup" class="oculta">
+    <p class="dica">O arquivo com o nome certo <b>já existe</b>. Escolha qual manter. O outro vai para a pasta <b>_Duplicadas</b> (ao lado da biblioteca): nada é apagado e dá para desfazer pelo lote.
+      Por padrão mantém o maior arquivo (se forem iguais, o que já tem o nome certo).</p>
+    <div class="linha" style="margin-bottom:10px">
+      <button id="dTodas">Marcar todas</button>
+      <button id="dLimpar">Desmarcar tudo</button>
+      <button id="dIgnorar">Ignorar marcadas</button>
+      <span style="flex:1"></span>
+      <span id="dContador" class="suave"></span>
+      <button id="dAplicar" class="prim" disabled>Resolver marcadas</button>
+    </div>
+    <div id="tabelaDup"></div>
+    <div class="pag"><button id="dAnt">← Anterior</button><span id="dInfo" class="suave"></span><button id="dProx">Próxima →</button></div>
+  </section>
+
+  <section id="painel-app" class="oculta">
+    <p class="dica">Rode aqui os mesmos comandos que você rodava no PowerShell. Só um por vez. O catálogo precisa terminar antes de publicar a web.</p>
+    <div class="linha">
+      <button id="tTudo" class="prim" data-tarefa="tudo">Atualizar catálogo + publicar web</button>
+      <button data-tarefa="atualizar">1. Só atualizar o catálogo</button>
+      <button data-tarefa="web">2. Só publicar web e iPhone</button>
+      <button data-tarefa="apk">Gerar e publicar o APK</button>
+      <button class="tParar" disabled>Parar</button>
+    </div>
+  </section>
+
+  <section id="painel-visao" class="oculta"><div id="visaoConteudo" class="suave">Carregando...</div></section>
+
+  <section id="painel-unir" class="oculta">
+    <p class="dica">Pastas com nomes parecidos (ex.: "Banda Magníficos" e "Magníficos"). Escolha o nome que deve valer no app. Isso grava uma linha <b>unir</b> no correcoes.csv (as pastas não mudam); depois rode "Atualizar catálogo".</p>
+    <div class="linha" style="margin-bottom:10px">
+      <button id="uLimpar">Desmarcar tudo</button>
+      <button id="uIgnorar">Não são o mesmo (ignorar marcadas)</button>
+      <span style="flex:1"></span><span id="uContador" class="suave"></span>
+      <button id="uAplicar" class="prim" disabled>Unir marcadas</button>
+    </div>
+    <div id="tabelaUnir"></div>
+  </section>
+
+  <section id="painel-curtas" class="oculta">
+    <p class="dica">Músicas com menos de 1 minuto (ou arquivos quase vazios, &lt; 10 KB) achadas pela auditoria. Tudo vem marcado: <b>desmarque o que quiser manter</b>. As marcadas vão para <b>_Curtas</b> / <b>_Vazios</b> (ao lado da biblioteca); nada é apagado e dá para desfazer pelo lote.</p>
+    <div class="linha" style="margin-bottom:10px">
+      <button id="cTodas">Marcar todas</button>
+      <button id="cLimpar">Desmarcar tudo</button>
+      <button data-tarefa="auditar">Reauditar a biblioteca</button>
+      <span style="flex:1"></span><span id="cContador" class="suave"></span>
+      <button id="cAplicar" class="prim" disabled>Mover marcadas</button>
+    </div>
+    <div id="tabelaCurtas"></div>
+  </section>
+
+  <section id="painel-imp" class="oculta">
+    <p class="dica">Fluxo: 1) escreva <b>Artista | link</b> (uma linha por artista, # = comentário) e salve; 2) veja a <b>prévia</b>; 3) baixe; 4) organize a pasta Entrada; 5) atualize o catálogo. O botão "Fazer tudo" roda 3 + 4 + 5. O log aparece embaixo.</p>
+    <div class="suave" id="impInfo" style="margin-bottom:6px"></div>
+    <textarea id="impTexto" spellcheck="false" placeholder="Louro Santos | https://www.youtube.com/@..."></textarea>
+    <div class="linha" style="margin:10px 0">
+      <button id="impSalvar" class="prim">Salvar lista</button>
+      <button data-tarefa="imp_previa">1. Prévia do download</button>
+      <button data-tarefa="imp_baixar">2. Baixar</button>
+      <button data-tarefa="imp_entrada_previa">3a. Prévia: organizar Entrada</button>
+      <button data-tarefa="imp_entrada">3b. Organizar Entrada</button>
+      <button data-tarefa="imp_tudo">Fazer tudo (baixar + organizar + atualizar)</button>
+      <button class="tParar" disabled>Parar</button>
+    </div>
+  </section>
+
+  <section id="painel-custo" class="oculta">
+    <p class="dica">Estimativa de uso do servidor. Os preços abaixo são <b>valores de referência editáveis, não verificados</b>: o custo real está no Console do Google Cloud (Faturamento).</p>
+    <div class="linha" style="margin-bottom:12px">
+      <label class="campo">Período<select id="kDias"><option value="7">7 dias</option><option value="30" selected>30 dias</option></select></label>
+      <label class="campo">US$/GB-mês (armazen.)<input id="kArm" type="number" step="0.001" value="0.02"></label>
+      <label class="campo">US$/GB (saída)<input id="kSaida" type="number" step="0.01" value="0.12"></label>
+      <label class="campo">MB por faixa<input id="kMb" type="number" step="0.1" value="5.8"></label>
+      <label class="campo">Dólar (R$)<input id="kDolar" type="number" step="0.1" value="5.5"></label>
+      <button id="kCalc" class="prim">Calcular</button>
+    </div>
+    <div id="custoConteudo" class="suave">Clique em Calcular.</div>
+  </section>
+
+  <section id="painel-logbloco" class="oculta">
+    <div id="estadoTarefa" class="estadoTarefa suave">Nada rodando.</div>
+    <div id="log"></div>
+  </section>
+</main>
+<div id="player"><span id="playerNome" class="suave" style="max-width:40%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis"></span><audio id="audio" controls></audio><button id="playerFechar">Fechar</button></div>
+<datalist id="listaArtistas"></datalist>
+<script>
+const POR_PAGINA = 100;
+let todas = [], filtradas = [], marcadas = new Set(), editado = {}, pagina = 0;
+let unirs = [], uMarcadas = new Set(), uNome = {}, curtas = [], cMarcadas = new Set(), cIniciado = false;
+let dups = [], dMarcadas = new Set(), dEscolha = {}, dPagina = 0, abaAtual = 'corr', linhasLog = 0, tarefaViva = false;
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+async function api(caminho, corpo) {
+  const opc = corpo === undefined ? {} : { method:'POST', headers:{'Content-Type':'application/json','X-Sonora':'1'}, body:JSON.stringify(corpo) };
+  const r = await fetch(caminho, opc);
+  return r.json();
+}
+function aviso(txt, erro) { const m = $('msg'); m.textContent = txt; m.className = erro ? 'erro' : ''; m.style.display = 'block'; }
+
+async function acompanhar() {
+  while (true) {
+    const st = await api('/api/status');
+    mostrarLotes(st.lotes);
+    if (st.analisando) {
+      $('progresso').style.display = 'block';
+      $('progTxt').textContent = `Analisando a biblioteca... ${st.feitos}/${st.total} pastas`;
+      $('progBarra').style.width = st.total ? (100 * st.feitos / st.total) + '%' : '5%';
+      await new Promise(r => setTimeout(r, 1000));
+      continue;
+    }
+    $('progresso').style.display = 'none';
+    if (st.erro) aviso('Erro na análise: ' + st.erro, true);
+    todas = await api('/api/sugestoes');
+    dups = await api('/api/duplicadas');
+    unirs = await api('/api/unir');
+    curtas = await api('/api/curtas');
+    cMarcadas = new Set(curtas.map(c => c.id));
+    uMarcadas = new Set([...uMarcadas].filter(id => unirs.some(u => u.id === id)));
+    dMarcadas = new Set([...dMarcadas].filter(id => dups.some(s => s.id === id)));
+    carregarArtistas();
+    marcadas = new Set([...marcadas].filter(id => todas.some(s => s.id === id)));
+    filtrar(); desenharDup(); desenharUnir(); desenharCurtas(); contarAbas();
+    return;
+  }
+}
+
+function filtrar() {
+  const c = $('fConf').value, q = $('fBusca').value.trim().toLowerCase();
+  filtradas = todas.filter(s => (!c || s.conf === c) &&
+    (!q || (s.pasta + ' ' + s.arquivo + ' ' + s.artista + ' ' + s.titulo).toLowerCase().includes(q)));
+  const paginas = Math.max(1, Math.ceil(filtradas.length / POR_PAGINA));
+  if (pagina >= paginas) pagina = paginas - 1;
+  desenhar();
+}
+
+function valor(s, campo) { return (editado[s.id] && editado[s.id][campo] !== undefined) ? editado[s.id][campo] : s[campo]; }
+
+function desenhar() {
+  const ini = pagina * POR_PAGINA, itens = filtradas.slice(ini, ini + POR_PAGINA);
+  if (!todas.length) { $('tabela').innerHTML = '<div class="nada">Nenhuma sugestão. A biblioteca está limpa para esses casos.</div>'; }
+  else if (!itens.length) { $('tabela').innerHTML = '<div class="nada">Nada com esse filtro.</div>'; }
+  else {
+    $('tabela').innerHTML = '<table><thead><tr><th></th><th>Hoje (pasta / arquivo)</th><th>Artista</th><th>Título</th><th>Confiança</th></tr></thead><tbody>' +
+      itens.map(s => `<tr data-id="${esc(s.id)}">
+        <td><input type="checkbox" ${marcadas.has(s.id) ? 'checked' : ''}></td>
+        <td class="arq"><button class="play" data-play="${esc(s.id)}" title="Ouvir">▶</button>${esc(s.pasta)}<small>${esc(s.arquivo)}</small></td>
+        <td><input type="text" data-c="artista" list="listaArtistas" value="${esc(valor(s, 'artista'))}"></td>
+        <td><input type="text" data-c="titulo" value="${esc(valor(s, 'titulo'))}"></td>
+        <td><span class="tag ${s.conf}">${s.conf.toUpperCase()}</span><small class="suave" style="display:block">${esc(s.motivo)}</small></td>
+      </tr>`).join('') + '</tbody></table>';
+  }
+  const paginas = Math.max(1, Math.ceil(filtradas.length / POR_PAGINA));
+  $('pInfo').textContent = `Página ${pagina + 1} de ${paginas} · ${filtradas.length} sugestões`;
+  $('pAnt').disabled = pagina === 0; $('pProx').disabled = pagina >= paginas - 1;
+  atualizarContador();
+}
+function atualizarContador() {
+  $('contador').textContent = `${marcadas.size} marcadas · ${todas.length} no total`;
+  $('bAplicar').disabled = marcadas.size === 0;
+  $('bAplicar').textContent = marcadas.size ? `Aplicar ${marcadas.size} marcadas` : 'Aplicar marcadas';
+}
+function mostrarLotes(lotes) {
+  const el = $('lotes');
+  if (!lotes || !lotes.length) { el.innerHTML = ''; return; }
+  el.innerHTML = 'Lotes já aplicados: ' + lotes.slice(0, 5).map(l =>
+    `<span>${l.lote} (${l.arquivos}) <button data-lote="${l.lote}">Desfazer</button></span>`).join(' ');
+}
+
+$('tabela').addEventListener('change', e => {
+  const tr = e.target.closest('tr'); if (!tr) return;
+  const id = tr.dataset.id;
+  if (e.target.type === 'checkbox') { e.target.checked ? marcadas.add(id) : marcadas.delete(id); atualizarContador(); }
+});
+$('tabela').addEventListener('input', e => {
+  const tr = e.target.closest('tr'); if (!tr || !e.target.dataset.c) return;
+  const id = tr.dataset.id; (editado[id] = editado[id] || {})[e.target.dataset.c] = e.target.value;
+  marcadas.add(id); tr.querySelector('input[type=checkbox]').checked = true; atualizarContador();
+});
+$('fConf').onchange = () => { pagina = 0; filtrar(); };
+$('fBusca').oninput = () => { pagina = 0; filtrar(); };
+$('pAnt').onclick = () => { pagina--; desenhar(); window.scrollTo(0, 0); };
+$('pProx').onclick = () => { pagina++; desenhar(); window.scrollTo(0, 0); };
+$('bAltas').onclick = () => { todas.filter(s => s.conf === 'alta').forEach(s => marcadas.add(s.id)); desenhar(); };
+$('bPagina').onclick = () => { filtradas.slice(pagina * POR_PAGINA, (pagina + 1) * POR_PAGINA).forEach(s => marcadas.add(s.id)); desenhar(); };
+$('bLimpar').onclick = () => { marcadas.clear(); desenhar(); };
+$('bReanalisar').onclick = async () => { await api('/api/analisar', {}); acompanhar(); };
+$('bIgnorar').onclick = async () => {
+  if (!marcadas.size) return;
+  if (!confirm(`Ignorar ${marcadas.size} sugestões? Elas não aparecem mais (o arquivo não muda).`)) return;
+  await api('/api/ignorar', { ids: [...marcadas] }); marcadas.clear(); acompanhar();
+};
+$('bAplicar').onclick = async () => {
+  const itens = [...marcadas].map(id => { const s = todas.find(x => x.id === id); return { id, artista: valor(s, 'artista'), titulo: valor(s, 'titulo') }; });
+  if (!confirm(`Renomear e mover ${itens.length} arquivos na biblioteca?\nDá para desfazer pelo lote depois.`)) return;
+  $('bAplicar').disabled = true;
+  const r = await api('/api/aplicar', { itens });
+  marcadas.clear();
+  let txt = `${r.aplicados} arquivos corrigidos` + (r.lote ? ` (lote ${r.lote}).` : '.');
+  if (r.falhas && r.falhas.length) txt += ` ${r.falhas.length} não foram: ` + r.falhas.slice(0, 3).map(f => f.erro).join('; ');
+  txt += ' Quando terminar de corrigir, vá na aba "Atualizar o app".';
+  aviso(txt, r.falhas && r.falhas.length && !r.aplicados);
+  acompanhar();
+};
+$('lotes').addEventListener('click', async e => {
+  const lote = e.target.dataset && e.target.dataset.lote; if (!lote) return;
+  if (!confirm(`Desfazer o lote ${lote}? Os arquivos voltam para onde estavam.`)) return;
+  const r = await api('/api/desfazer', { lote });
+  aviso(`${r.devolvidos} arquivos devolvidos.` + (r.falhas && r.falhas.length ? ' Problemas: ' + r.falhas.slice(0, 3).join('; ') : ''), false);
+  acompanhar();
+});
+
+// ---------- abas ----------
+function mostrarLog(sim) { $('painel-logbloco').classList.toggle('oculta', !sim); }
+function contarAbas() {
+  $('aba-corr').textContent = `Correções (${todas.length})`;
+  $('aba-dup').textContent = `Duplicadas (${dups.length})`;
+  $('aba-unir').textContent = `Unir artistas (${unirs.length})`;
+  $('aba-curtas').textContent = `Curtas e vazias (${curtas.length})`;
+}
+function irParaAba(a) {
+  abaAtual = a;
+  for (const k of ['visao', 'corr', 'dup', 'unir', 'curtas', 'imp', 'app', 'custo']) {
+    $('aba-' + k).classList.toggle('ativa', k === a);
+    $('painel-' + k).classList.toggle('oculta', k !== a);
+  }
+  $('barraCorr').classList.toggle('oculta', a !== 'corr');
+  mostrarLog(['app', 'imp', 'curtas'].includes(a));
+  if (['app', 'imp', 'curtas'].includes(a)) acompanharTarefa();
+  if (a === 'visao') carregarVisao();
+  if (a === 'imp') carregarImp();
+}
+document.querySelector('.abas').addEventListener('click', e => { if (e.target.dataset.aba) irParaAba(e.target.dataset.aba); });
+
+// ---------- sugestao de artistas existentes ----------
+let artistasCarregados = false;
+async function carregarArtistas() {
+  const nomes = await api('/api/artistas');
+  $('listaArtistas').innerHTML = nomes.map(n => `<option value="${esc(n)}">`).join('');
+  artistasCarregados = true;
+}
+
+// ---------- duplicadas ----------
+const mb = n => n == null ? '?' : (n / 1048576).toFixed(2).replace('.', ',') + ' MB';
+function escolhaPadrao(s) {
+  if (s.tam_origem != null && s.tam_destino != null && s.tam_origem > s.tam_destino) return 'origem';
+  return 'destino';
+}
+function escolha(s) { return dEscolha[s.id] || escolhaPadrao(s); }
+function desenharDup() {
+  const POR = 100, ini = dPagina * POR, itens = dups.slice(ini, ini + POR);
+  if (!dups.length) $('tabelaDup').innerHTML = '<div class="nada">Nenhuma duplicada.</div>';
+  else $('tabelaDup').innerHTML = '<table><thead><tr><th></th><th>Arquivo de nome errado (hoje)</th><th>Arquivo que já existe (nome certo)</th><th>Manter</th></tr></thead><tbody>' +
+    itens.map(s => {
+      const igual = s.tam_origem != null && s.tam_origem === s.tam_destino;
+      const e = escolha(s);
+      return `<tr data-id="${esc(s.id)}">
+        <td><input type="checkbox" ${dMarcadas.has(s.id) ? 'checked' : ''}></td>
+        <td class="arq"><button class="play" data-play="${esc(s.id)}" title="Ouvir">▶</button>${esc(s.pasta)}<small>${esc(s.arquivo)}</small><small>${mb(s.tam_origem)}</small></td>
+        <td class="arq cert"><button class="play" data-play="${esc(s.destino)}" title="Ouvir">▶</button>${esc(s.destino)}<small>${mb(s.tam_destino)}${igual ? ' · mesmo tamanho (provável cópia idêntica)' : ''}</small></td>
+        <td><select class="manter">
+          <option value="destino" ${e === 'destino' ? 'selected' : ''}>O que já tem o nome certo</option>
+          <option value="origem" ${e === 'origem' ? 'selected' : ''}>O de nome errado (fica com o nome certo)</option>
+        </select></td></tr>`;
+    }).join('') + '</tbody></table>';
+  const paginas = Math.max(1, Math.ceil(dups.length / POR));
+  $('dInfo').textContent = `Página ${dPagina + 1} de ${paginas} · ${dups.length} duplicadas`;
+  $('dAnt').disabled = dPagina === 0; $('dProx').disabled = dPagina >= paginas - 1;
+  contarDup();
+}
+function contarDup() {
+  $('dContador').textContent = `${dMarcadas.size} marcadas · ${dups.length} no total`;
+  $('dAplicar').disabled = dMarcadas.size === 0;
+  $('dAplicar').textContent = dMarcadas.size ? `Resolver ${dMarcadas.size} marcadas` : 'Resolver marcadas';
+}
+$('tabelaDup').addEventListener('change', e => {
+  const tr = e.target.closest('tr'); if (!tr) return; const id = tr.dataset.id;
+  if (e.target.type === 'checkbox') { e.target.checked ? dMarcadas.add(id) : dMarcadas.delete(id); contarDup(); }
+  else if (e.target.classList.contains('manter')) { dEscolha[id] = e.target.value; dMarcadas.add(id); tr.querySelector('input[type=checkbox]').checked = true; contarDup(); }
+});
+$('dAnt').onclick = () => { dPagina--; desenharDup(); window.scrollTo(0, 0); };
+$('dProx').onclick = () => { dPagina++; desenharDup(); window.scrollTo(0, 0); };
+$('dTodas').onclick = () => { dups.forEach(s => dMarcadas.add(s.id)); desenharDup(); };
+$('dLimpar').onclick = () => { dMarcadas.clear(); desenharDup(); };
+$('dIgnorar').onclick = async () => {
+  if (!dMarcadas.size) return;
+  if (!confirm(`Ignorar ${dMarcadas.size} duplicadas? Elas não aparecem mais (os arquivos não mudam).`)) return;
+  await api('/api/ignorar', { ids: [...dMarcadas] }); dMarcadas.clear(); acompanhar();
+};
+$('dAplicar').onclick = async () => {
+  const itens = [...dMarcadas].map(id => { const s = dups.find(x => x.id === id); return { id, manter: escolha(s) }; });
+  if (!confirm(`Resolver ${itens.length} duplicadas?\nO arquivo que não for mantido vai para a pasta _Duplicadas (não é apagado).`)) return;
+  $('dAplicar').disabled = true;
+  const r = await api('/api/duplicadas/resolver', { itens });
+  dMarcadas.clear();
+  let txt = `${r.resolvidas} duplicadas resolvidas` + (r.lote ? ` (lote ${r.lote}).` : '.');
+  if (r.falhas && r.falhas.length) txt += ` ${r.falhas.length} não foram: ` + r.falhas.slice(0, 3).map(f => f.erro).join('; ');
+  aviso(txt, r.falhas && r.falhas.length && !r.resolvidas);
+  acompanhar();
+};
+
+// ---------- atualizar o app ----------
+function botoesTarefa(rodando) {
+  document.querySelectorAll('[data-tarefa]').forEach(b => b.disabled = rodando);
+  document.querySelectorAll('.tParar').forEach(b => b.disabled = !rodando);
+}
+async function acompanharTarefa() {
+  if (tarefaViva) return; tarefaViva = true;
+  try {
+    while (true) {
+      const t = await api('/api/tarefa?desde=' + linhasLog);
+      const log = $('log'), embaixo = log.scrollTop + log.clientHeight >= log.scrollHeight - 20;
+      if (t.linhas.length) { log.textContent += (log.textContent ? '\n' : '') + t.linhas.join('\n'); linhasLog = t.total; if (embaixo) log.scrollTop = log.scrollHeight; }
+      botoesTarefa(t.rodando);
+      const el = $('estadoTarefa');
+      if (t.rodando) el.innerHTML = `<b>Rodando:</b> ${esc(t.nome)}...`;
+      else if (t.nome) el.innerHTML = t.codigo === 0 ? `<span class="ok">${esc(t.nome)}: terminou sem erro.</span>` : `<span class="mau">${esc(t.nome)}: terminou com erro (veja o log).</span>`;
+      if (!t.rodando) break;
+      await new Promise(r => setTimeout(r, 1000));
+    }
+  } finally { tarefaViva = false; }
+}
+document.addEventListener('click', async e => {
+  const q = e.target.dataset && e.target.dataset.tarefa; if (!q) return;
+  if (q === 'apk' && !confirm('Gerar o APK e publicar para os aparelhos? Isso demora alguns minutos.')) return;
+  if (q === 'imp_baixar' || q === 'imp_tudo') { if (!confirm('Baixar as musicas do YouTube agora? Confira a previa antes se ainda nao conferiu.')) return; }
+  if (q === 'imp_entrada' || q === 'imp_tudo') { /* organizar nao apaga nada */ }
+  if (q === 'tudo' || q === 'web') { if (!confirm('Publicar a versão web e iPhone no GitHub Pages agora?')) return; }
+  $('log').textContent = ''; linhasLog = 0; mostrarLog(true);
+  const r = await api('/api/tarefa/iniciar', { qual: q });
+  if (r.erro) { aviso(r.erro, true); return; }
+  acompanharTarefa();
+});
+document.addEventListener('click', async e => { if (e.target.classList && e.target.classList.contains('tParar')) await api('/api/tarefa/parar', {}); });
+
+// ---------- ouvir ----------
+const audio = $('audio');
+function tocar(rel) {
+  const alvo = '/api/audio?rel=' + encodeURIComponent(rel);
+  if (audio.dataset.rel === rel && !audio.paused) { audio.pause(); return; }
+  audio.dataset.rel = rel; audio.src = alvo; audio.play().catch(() => {});
+  $('player').style.display = 'flex'; $('playerNome').textContent = rel.split('/').pop();
+}
+function marcarTocando() {
+  document.querySelectorAll('button.play').forEach(b => b.classList.toggle('tocando', !audio.paused && b.dataset.play === audio.dataset.rel));
+}
+audio.addEventListener('play', marcarTocando); audio.addEventListener('pause', marcarTocando); audio.addEventListener('ended', marcarTocando);
+audio.addEventListener('error', () => { if (audio.dataset.rel) aviso('Não consegui tocar esse arquivo (formato não suportado pelo navegador ou arquivo sumiu).', true); });
+$('playerFechar').onclick = () => { audio.pause(); audio.removeAttribute('src'); audio.dataset.rel = ''; $('player').style.display = 'none'; marcarTocando(); };
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('button.play'); if (b) tocar(b.dataset.play); });
+
+// ---------- unir artistas ----------
+function desenharUnir() {
+  if (!unirs.length) $('tabelaUnir').innerHTML = '<div class="nada">Nenhum par parecido. Tudo certo.</div>';
+  else $('tabelaUnir').innerHTML = '<table><thead><tr><th></th><th>Pasta A</th><th>Pasta B</th><th>Nome que vale</th><th>Por quê</th></tr></thead><tbody>' +
+    unirs.slice(0, 300).map(u => {
+      const v = uNome[u.id] || u.a;
+      return `<tr data-id="${esc(u.id)}"><td><input type="checkbox" ${uMarcadas.has(u.id) ? 'checked' : ''}></td>
+        <td>${esc(u.a)} <span class="suave">(${u.na})</span></td><td>${esc(u.b)} <span class="suave">(${u.nb})</span></td>
+        <td><select class="nome"><option value="${esc(u.a)}" ${v === u.a ? 'selected' : ''}>${esc(u.a)}</option><option value="${esc(u.b)}" ${v === u.b ? 'selected' : ''}>${esc(u.b)}</option></select></td>
+        <td class="suave">${esc(u.motivo)}</td></tr>`;
+    }).join('') + '</tbody></table>' + (unirs.length > 300 ? `<p class="suave">Mostrando 300 de ${unirs.length}.</p>` : '');
+  contarUnir();
+}
+function contarUnir() {
+  $('uContador').textContent = `${uMarcadas.size} marcados · ${unirs.length} pares`;
+  $('uAplicar').disabled = !uMarcadas.size; $('uAplicar').textContent = uMarcadas.size ? `Unir ${uMarcadas.size} marcados` : 'Unir marcadas';
+}
+$('tabelaUnir').addEventListener('change', e => {
+  const tr = e.target.closest('tr'); if (!tr) return; const id = tr.dataset.id;
+  if (e.target.type === 'checkbox') { e.target.checked ? uMarcadas.add(id) : uMarcadas.delete(id); }
+  else if (e.target.classList.contains('nome')) { uNome[id] = e.target.value; uMarcadas.add(id); tr.querySelector('input[type=checkbox]').checked = true; }
+  contarUnir();
+});
+$('uLimpar').onclick = () => { uMarcadas.clear(); desenharUnir(); };
+$('uIgnorar').onclick = async () => {
+  if (!uMarcadas.size) return;
+  if (!confirm(`Marcar ${uMarcadas.size} pares como "não são o mesmo artista"? Eles não aparecem mais.`)) return;
+  await api('/api/ignorar', { ids: [...uMarcadas] }); uMarcadas.clear(); acompanhar();
+};
+$('uAplicar').onclick = async () => {
+  const itens = [...uMarcadas].map(id => { const u = unirs.find(x => x.id === id); const d = uNome[id] || u.a; return { id, display: d, variante: d === u.a ? u.b : u.a }; });
+  if (!confirm(`Gravar ${itens.length} uniões no correcoes.csv?\nDepois rode "Atualizar catálogo" para valer no app.`)) return;
+  const r = await api('/api/unir/aplicar', { itens }); uMarcadas.clear();
+  aviso(r.erro ? r.erro : `${r.unidos} uniões gravadas no correcoes.csv. Agora rode "Atualizar catálogo" na aba Atualizar o app.` + (r.falhas && r.falhas.length ? ` ${r.falhas.length} inválidas.` : ''), !!r.erro);
+  desenharUnir(); contarAbas();
+};
+
+// ---------- curtas e vazias ----------
+function desenharCurtas() {
+  if (!curtas.length) $('tabelaCurtas').innerHTML = '<div class="nada">Nenhuma música curta ou vazia na lista da auditoria (rode "Reauditar" para atualizar).</div>';
+  else $('tabelaCurtas').innerHTML = '<table><thead><tr><th></th><th>Pasta / arquivo</th><th>Duração</th><th>Tamanho</th><th>Destino</th></tr></thead><tbody>' +
+    curtas.slice(0, 400).map(c => `<tr data-id="${esc(c.id)}"><td><input type="checkbox" ${cMarcadas.has(c.id) ? 'checked' : ''}></td>
+      <td class="arq"><button class="play" data-play="${esc(c.id)}" title="Ouvir">▶</button>${esc(c.pasta)}<small>${esc(c.arquivo)}</small></td>
+      <td class="num">${c.segundos ? c.segundos + ' s' + (c.estimada ? ' (estim.)' : '') : '?'}</td><td class="num">${c.tam < 1024 * 1024 ? (c.tam / 1024).toFixed(0) + ' KB' : mb(c.tam)}</td>
+      <td><span class="tag ${c.tipo === 'vazio' ? 'media' : 'sem'}">${c.tipo === 'vazio' ? '_Vazios' : '_Curtas'}</span></td></tr>`).join('') + '</tbody></table>' +
+    (curtas.length > 400 ? `<p class="suave">Mostrando 400 de ${curtas.length}.</p>` : '');
+  contarCurtas();
+}
+function contarCurtas() {
+  $('cContador').textContent = `${cMarcadas.size} marcadas · ${curtas.length} na lista`;
+  $('cAplicar').disabled = !cMarcadas.size; $('cAplicar').textContent = cMarcadas.size ? `Mover ${cMarcadas.size} marcadas` : 'Mover marcadas';
+}
+$('tabelaCurtas').addEventListener('change', e => {
+  const tr = e.target.closest('tr'); if (!tr || e.target.type !== 'checkbox') return;
+  e.target.checked ? cMarcadas.add(tr.dataset.id) : cMarcadas.delete(tr.dataset.id); contarCurtas();
+});
+$('cTodas').onclick = () => { curtas.forEach(c => cMarcadas.add(c.id)); desenharCurtas(); };
+$('cLimpar').onclick = () => { cMarcadas.clear(); desenharCurtas(); };
+$('cAplicar').onclick = async () => {
+  const itens = [...cMarcadas].map(id => ({ id }));
+  if (!confirm(`Mover ${itens.length} arquivos para _Curtas/_Vazios?\nNada é apagado; dá para desfazer pelo lote.`)) return;
+  $('cAplicar').disabled = true;
+  const r = await api('/api/curtas/mover', { itens });
+  aviso(`${r.movidas} arquivos movidos` + (r.lote ? ` (lote ${r.lote}).` : '.') + (r.falhas && r.falhas.length ? ` ${r.falhas.length} não foram: ` + r.falhas.slice(0, 3).map(f => f.erro).join('; ') : ''), r.falhas && r.falhas.length && !r.movidas);
+  acompanhar();
+};
+
+// ---------- importar ----------
+async function carregarImp() {
+  const r = await api('/api/artistas_txt');
+  $('impInfo').textContent = `Arquivo: ${r.caminho}${r.existe ? '' : ' (ainda não existe; será criado ao salvar)'} · ${r.baixados} músicas já baixadas (não baixa de novo)`;
+  if (!$('impTexto').dataset.sujo) $('impTexto').value = r.texto;
+}
+$('impTexto').addEventListener('input', () => { $('impTexto').dataset.sujo = '1'; });
+$('impSalvar').onclick = async () => {
+  const r = await api('/api/artistas_txt', { texto: $('impTexto').value });
+  if (r.erro) return aviso(r.erro, true);
+  $('impTexto').dataset.sujo = ''; aviso('Lista salva (a anterior ficou como .bak).', false); carregarImp();
+};
+
+// ---------- visão geral ----------
+const quando = t => t ? new Date(t).toLocaleString('pt-BR') : '-';
+async function carregarVisao() {
+  const v = await api('/api/visao'), c = v.catalogo;
+  const card = (n, t) => `<div class="cartao"><b>${n}</b><span>${t}</span></div>`;
+  let h = '<div class="cards">';
+  if (c) h += card(c.artistas.toLocaleString('pt-BR'), 'artistas') + card(c.faixas.toLocaleString('pt-BR'), 'faixas') + card(c.sem_foto, 'artistas sem foto') + card(c.sem_genero, 'sem gênero');
+  h += card(v.pendentes.correcoes, 'correções pendentes') + card(v.pendentes.duplicadas, 'duplicadas') + card(v.pendentes.unir, 'pares para unir') + card(v.pendentes.curtas, 'curtas/vazias') + '</div>';
+  if (v.analisando) h += '<p class="suave">A análise da biblioteca ainda está rodando; os números pendentes podem subir.</p>';
+  if (c) {
+    h += `<p class="suave">Catálogo gerado em ${quando(c.atualizado)}.</p><div class="linha" style="align-items:flex-start;gap:30px">`;
+    h += '<table style="width:auto"><thead><tr><th>Gênero</th><th>Artistas</th><th>Faixas</th></tr></thead><tbody>' + c.generos.map(g => `<tr><td>${esc(g.nome)}</td><td class="num">${g.artistas}</td><td class="num">${g.faixas}</td></tr>`).join('') + '</tbody></table>';
+    h += '<table style="width:auto"><thead><tr><th>Maiores artistas</th><th>Faixas</th></tr></thead><tbody>' + c.top.map(a => `<tr><td>${esc(a.nome)}</td><td class="num">${a.faixas}</td></tr>`).join('') + '</tbody></table></div>';
+  } else h += `<p class="mau">Não consegui ler o catálogo (${esc(v.erro_catalogo || '')}).</p>`;
+  const hist = Object.values(v.historico || {}).sort((a, b) => (b.quando || '').localeCompare(a.quando || ''));
+  h += '<h3>Últimas tarefas</h3>' + (hist.length ? '<table style="width:auto"><tbody>' + hist.map(t => `<tr><td>${esc(t.nome)}</td><td>${quando(t.quando)}</td><td>${t.parou ? '<span class="mau">interrompida</span>' : t.codigo === 0 ? '<span class="ok">sem erro</span>' : '<span class="mau">com erro</span>'}</td></tr>`).join('') + '</tbody></table>' : '<p class="suave">Nenhuma tarefa rodada por este painel ainda.</p>');
+  $('visaoConteudo').className = ''; $('visaoConteudo').innerHTML = h;
+}
+
+// ---------- uso e custo ----------
+$('kCalc').onclick = async () => {
+  $('custoConteudo').textContent = 'Consultando o servidor...';
+  const dias = +$('kDias').value, r = await api('/api/custo?dias=' + dias);
+  if (r.erro) { $('custoConteudo').innerHTML = `<span class="mau">${esc(r.erro)}</span>`; return; }
+  const arm = +$('kArm').value, saida = +$('kSaida').value, mbf = +$('kMb').value, dolar = +$('kDolar').value;
+  let h = '';
+  if (r.erro_resumo) h += `<p class="mau">${esc(r.erro_resumo)}</p>`;
+  if (r.erro_engajamento) h += `<p class="mau">${esc(r.erro_engajamento)}</p>`;
+  const bytes = r.cache && r.cache.totalBytes, arq = r.cache && r.cache.totalArquivos;
+  const plays = r.engajamento && r.engajamento.totalPlays;
+  const gb = bytes != null ? bytes / 1e9 : null, saidaGb = plays != null ? plays * mbf / 1000 : null;
+  const cArm = gb != null ? gb * arm : null;
+  const mensalPlays = plays != null ? plays / dias * 30 : null, cSaida = mensalPlays != null ? mensalPlays * mbf / 1000 * saida : null;
+  const usd = n => n == null ? '?' : 'US$ ' + n.toFixed(2), brl = n => n == null ? '' : ` (R$ ${(n * dolar).toFixed(2)})`;
+  h += '<div class="cards">' +
+    `<div class="cartao"><b>${arq != null ? arq.toLocaleString('pt-BR') : '?'}</b><span>músicas no cache do Cloud Storage</span></div>` +
+    `<div class="cartao"><b>${gb != null ? gb.toFixed(1) + ' GB' : '?'}</b><span>tamanho do cache</span></div>` +
+    `<div class="cartao"><b>${plays != null ? plays.toLocaleString('pt-BR') : '?'}</b><span>plays nos últimos ${dias} dias</span></div>` +
+    `<div class="cartao"><b>${saidaGb != null ? saidaGb.toFixed(1) + ' GB' : '?'}</b><span>saída estimada no período</span></div></div>`;
+  const tot = (cArm != null && cSaida != null) ? cArm + cSaida : null;
+  h += `<table style="width:auto"><tbody><tr><td>Armazenamento do cache / mês</td><td class="num">${usd(cArm)}${brl(cArm)}</td></tr>` +
+    `<tr><td>Saída de dados / mês (plays × MB por faixa, projetado para 30 dias)</td><td class="num">${usd(cSaida)}${brl(cSaida)}</td></tr>` +
+    `<tr><td><b>Total estimado / mês</b></td><td class="num"><b>${usd(tot)}${brl(tot)}</b></td></tr></tbody></table>`;
+  h += '<p class="suave">Só considera cache e saída de dados. Cloud Run (CPU/memória), Firestore e outros serviços ficam de fora, e a camada gratuita não está descontada. Os plays contam quando o app pede o áudio (inclui a próxima faixa da fila), então a saída real pode ser um pouco menor ou maior. Confirme em Console do Google Cloud → Faturamento.</p>';
+  $('custoConteudo').className = ''; $('custoConteudo').innerHTML = h;
+};
+
+// se o painel for reaberto com algo rodando, mostra
+api('/api/tarefa?desde=0').then(t => { if (t.rodando || t.total) { $('log').textContent = t.linhas.join('\n'); linhasLog = t.total; if (t.rodando) acompanharTarefa(); } });
+acompanhar();
+</script>
+</body>
+</html>
