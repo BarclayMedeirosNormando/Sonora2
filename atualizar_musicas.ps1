@@ -39,12 +39,14 @@ try {
 if (-not $r.ok) { throw "gerar-cache respondeu erro: $($r | ConvertTo-Json -Compress)" }
 Write-Host ("    {0} albuns, {1} faixas" -f $r.totalAlbuns, $r.totalFaixas)
 
+if (-not $ChavePainelServidor) { throw 'Falta $ChavePainelServidor (PAINEL_CHAVE do servidor Cloud Run) no config_local.ps1.' }
 Write-Host '2/5 Baixando o cache...'
 $novo = Join-Path $pasta 'cache_novo.json'
-Invoke-WebRequest "$base/cache?appId=$AppIdCache" -OutFile $novo -UseBasicParsing -TimeoutSec 600
+# Com login obrigatorio o /cache nao aceita mais appId; a rota de administrador usa a chave do painel (config_local.ps1).
+Invoke-WebRequest "$base/api/admin/cache" -Headers @{ "X-Painel-Chave" = $ChavePainelServidor } -OutFile $novo -UseBasicParsing -TimeoutSec 600
 $cab = (Get-Content $novo -TotalCount 1 -Encoding UTF8)
 if ($cab.Length -gt 400) { $cab = $cab.Substring(0, 400) }
-if ($cab -notmatch '"geradoEm"') { throw 'O arquivo baixado nao parece um cache valido (AppIdCache liberado?).' }
+if ($cab -notmatch '"geradoEm"') { throw 'O arquivo baixado nao parece um cache valido (ChavePainelServidor correta em config_local.ps1?).' }
 $atual = Join-Path $pasta 'cache.json'
 if (Test-Path $atual) { Copy-Item $atual (Join-Path $pasta 'cache_anterior.json') -Force }
 Move-Item $novo $atual -Force

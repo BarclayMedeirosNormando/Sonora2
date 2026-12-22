@@ -1412,3 +1412,18 @@ genero;Kiko Zambianchi;Pop
 genero;Tihuana;Rock
 genero;Banda Calypso;Brega
 genero;Rodox;Rock
+# --- painel_artistas (20/12/2026 21:09) ---
+genero;Sergio Malandro;Pop
+foto;Sergio Malandro;https://cdn-images.dzcdn.net/images/artist/396a429fc0a70c09692530020a18f55c/500x500-000000-80-0-0.jpg
+# --- 21/12/2026: limpeza da biblioteca ---
+unir;Banda Calipso;Banda Calypso;
+genero;Banda Calypso;Forró
+unir;Unha Pintada Oficial;Unha Pintada;
+# --- 21/12/2026: forro novo ---
+genero;Louro Santos;Foró
+# --- painel_artistas (22/12/2026 09:15) ---
+genero;Louro Santos;Forró
+foto;Louro Santos;https://cdn-images.dzcdn.net/images/artist/c9be5907854433fd578e6cf45dde61c3/500x500-000000-80-0-0.jpg
+# --- painel_artistas (22/12/2026 09:18) ---
+genero;Louro Santos;Forró
+foto;Louro Santos;https://cdn-images.dzcdn.net/images/artist/c9be5907854433fd578e6cf45dde61c3/500x500-000000-80-0-0.jpg
