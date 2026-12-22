@@ -19,7 +19,7 @@ Depois de baixar: py mover_entrada.py (previa) e py mover_entrada.py --aplicar.
 """
 import argparse, os, re, subprocess, sys, tempfile, unicodedata
 from pathlib import Path
-from urllib.parse import urlparse, parse_qs
+from urllib.parse import urlparse, parse_qs, quote_plus
 
 AQUI = Path(__file__).resolve().parent
 ENTRADA = r"G:\Meu Drive\Musicas\Entrada"
@@ -84,14 +84,20 @@ def alvo_ytdlp(artista, link, busca_n, ytdlp="yt-dlp"):
     u = urlparse(link)
     if u.path.rstrip("/").endswith("/results") and "search_query" in parse_qs(u.query):
         termo = parse_qs(u.query)["search_query"][0]
-        return f"ytsearch{busca_n}:{termo}", busca_n, "busca"
+        return f"ytsearch{busca_n}:{termo}", busca_n, "busca", ""
     if CANAL.match(u.path):
         base = u._replace(query="", fragment="").geturl().rstrip("/")
         for aba in ("videos", "releases", "playlists"):
             if not vazio(ytdlp, f"{base}/{aba}"):
-                return f"{base}/{aba}", None, f"canal, aba {aba}"
-        return base, None, "canal (nada achado nas abas)"
-    return link, None, "link"
+                return f"{base}/{aba}", None, f"canal, aba {aba}", ""
+        # canal "Topic" do YouTube Music: nao tem abas. Busca as musicas do artista no YouTube Music e fica so com
+        # as que pertencem a ESTE canal (channel_id igual), para nao trazer musica de outro artista.
+        m = re.match(r"^/channel/(UC[\w-]+)", u.path)
+        if m:
+            busca = f"https://music.youtube.com/search?q={quote_plus(artista)}#songs"
+            return busca, None, "canal sem abas: busca no YouTube Music, so musicas deste canal", f"channel_id = {m.group(1)}"
+        return base, None, "canal (nada achado nas abas)", ""
+    return link, None, "link", ""
 
 
 def musicas_que_ja_tenho(artista, entrada):
@@ -117,9 +123,9 @@ def musicas_que_ja_tenho(artista, entrada):
     return chaves, titulos
 
 
-def listar(ytdlp, artista, alvo, limite):
+def listar(ytdlp, artista, alvo, limite, extra=""):
     """Lista (id, titulo) do alvo ja com o filtro de duracao e o titulo limpo (nada e baixado)."""
-    cmd = base_cmd(ytdlp, artista, None)
+    cmd = base_cmd(ytdlp, artista, None, extra)
     if limite:
         cmd += ["--playlist-end", str(limite)]
     cmd += ["--simulate", "--print", "%(id)s\t%(title)s", alvo]
@@ -139,9 +145,9 @@ def listar(ytdlp, artista, alvo, limite):
     return achados
 
 
-def base_cmd(ytdlp, artista, arquivo_ids):
+def base_cmd(ytdlp, artista, arquivo_ids, extra=""):
     # tira "Artista - " do comeco do titulo do video para nao ficar "Artista - Artista - Titulo"
-    cmd = [ytdlp, "--no-warnings", "--ignore-errors", "--windows-filenames", "--match-filter", FILTRO]
+    cmd = [ytdlp, "--no-warnings", "--ignore-errors", "--windows-filenames", "--match-filter", FILTRO + (" & " + extra if extra else "")]
     if arquivo_ids:
         cmd += ["--download-archive", str(arquivo_ids)]
     cmd += ["--replace-in-metadata", "title", r"^\s*" + re.escape(artista) + r"\s*[-–—:]\s*", "",
@@ -218,10 +224,10 @@ def main():
     print(("BAIXANDO" if a.aplicar else "PREVIA (nada sera baixado)") + f": {len(itens)} artista(s)\n")
     ja_vistos = ja_baixados(ids)
     for artista, link in itens:
-        alvo, limite, desc = alvo_ytdlp(artista, link, a.busca_n, a.ytdlp)
+        alvo, limite, desc, extra = alvo_ytdlp(artista, link, a.busca_n, a.ytdlp)
         limite = limite or a.max_por_link
         print(f"== {artista}  ({desc})", flush=True)
-        achados = listar(a.ytdlp, artista, alvo, limite)
+        achados = listar(a.ytdlp, artista, alvo, limite, extra)
         chaves, titulos = musicas_que_ja_tenho(artista, a.entrada)
         novos, tem, arquivo_ja = [], [], []
         for vid, titulo in achados:
