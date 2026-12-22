@@ -59,12 +59,12 @@ TAREFAS = {
     "apk": ("Gerar e publicar o APK", [["gerar_apk.ps1", "-Publicar"]]),
     "tudo": ("Atualizar o catalogo e publicar a web", [["atualizar_musicas.ps1"], ["publicar_web.ps1"]]),
     # passos .py rodam com o mesmo Python do painel
-    "imp_previa": ("Previa do download (nada e baixado)", [["baixar_artistas.py", "@ARQUIVO"]]),
-    "imp_baixar": ("Baixar as musicas", [["baixar_artistas.py", "@ARQUIVO", "--aplicar"]]),
+    "imp_previa": ("Previa do download (nada e baixado)", [["baixar_artistas.py", "--arquivo", "@ARQUIVO"]]),
+    "imp_baixar": ("Baixar as musicas", [["baixar_artistas.py", "--arquivo", "@ARQUIVO", "--aplicar"]]),
     "imp_entrada_previa": ("Previa: organizar a pasta Entrada", [["mover_entrada.py"]]),
     "imp_entrada": ("Organizar a pasta Entrada", [["mover_entrada.py", "--aplicar"]]),
     "imp_tudo": ("Baixar, organizar e atualizar o catalogo",
-                 [["baixar_artistas.py", "@ARQUIVO", "--aplicar"], ["mover_entrada.py", "--aplicar"],
+                 [["baixar_artistas.py", "--arquivo", "@ARQUIVO", "--aplicar"], ["mover_entrada.py", "--aplicar"],
                   ["atualizar_musicas.ps1"]]),
     "auditar": ("Reauditar a biblioteca (curtas e vazias)", [["auditar_biblioteca.py"]]),
 }
