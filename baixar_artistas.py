@@ -1,7 +1,7 @@
 """Baixa musicas de artistas listados em um artistas.txt para a pasta Entrada, no formato do Sonora:
     Entrada\\<Artista>\\<Artista> - <Titulo>.mp3
 
-Formato do arquivo (uma linha por artista; linhas vazias e as que comecam com # sao ignoradas):
+Formato do arquivo: so o NOME do artista (busca no YouTube Music) ou  Artista | link  (uma linha por artista; linhas vazias e as que comecam com # sao ignoradas):
     Artista | link
 O link pode ser de canal, playlist ou video. Se for um link de BUSCA do YouTube (.../results?search_query=...),
 o script usa so os primeiros resultados da busca (--busca-n, padrao 25): CONFIRA a previa antes de baixar.
@@ -39,10 +39,12 @@ def ler_lista(caminho):
         if not linha or linha.startswith("#"):
             continue
         if "|" not in linha:
-            print(f"  linha {n} ignorada (use 'Artista | link'): {linha[:60]}")
+            itens.append((linha.strip(), ""))      # so o nome: busca no YouTube Music
             continue
         artista, link = (p.strip() for p in linha.split("|", 1))
-        if artista and link.startswith("http"):
+        if artista and not link:
+            itens.append((artista, ""))
+        elif artista and link.startswith("http"):
             itens.append((artista, link))
         else:
             print(f"  linha {n} ignorada (artista ou link invalido): {linha[:60]}")
@@ -80,6 +82,9 @@ def vazio(ytdlp, alvo):
 def alvo_ytdlp(artista, link, busca_n, ytdlp="yt-dlp"):
     """Devolve (endereco para o yt-dlp, quantos itens no maximo, descricao).
     Aceita video, playlist, album, busca e canal (inclusive canal 'Topic' do YouTube Music, que so tem a aba Lancamentos)."""
+    if not link:
+        busca = f"https://music.youtube.com/search?q={quote_plus(artista)}#songs"
+        return busca, None, "busca no YouTube Music: so musicas desse artista", "ARTISTA"
     link = normalizar_link(link)
     u = urlparse(link)
     if u.path.rstrip("/").endswith("/results") and "search_query" in parse_qs(u.query):
@@ -125,23 +130,30 @@ def musicas_que_ja_tenho(artista, entrada):
 
 def listar(ytdlp, artista, alvo, limite, extra=""):
     """Lista (id, titulo) do alvo ja com o filtro de duracao e o titulo limpo (nada e baixado)."""
-    cmd = base_cmd(ytdlp, artista, None, extra)
+    cmd = base_cmd(ytdlp, artista, None, "" if extra == "ARTISTA" else extra)
     if limite:
         cmd += ["--playlist-end", str(limite)]
-    cmd += ["--simulate", "--print", "%(id)s\t%(title)s", alvo]
+    cmd += ["--simulate", "--print", "%(id)s\t%(title)s\t%(artist)s\t%(uploader)s", alvo]
+    achados, vistos = [], set()
     try:
-        r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace")
     except FileNotFoundError:
         sys.exit("yt-dlp nao encontrado. Instale (pip install yt-dlp) ou use --yt-dlp \"caminho\\yt-dlp.exe\".")
-    achados, vistos = [], set()
-    for linha in r.stdout.splitlines():
+    print("  verificando as musicas (pode levar varios minutos; cada uma aparece aqui quando passa no filtro)...", flush=True)
+    for linha in p.stdout:
         if "\t" not in linha:
             continue
-        vid, titulo = linha.split("\t", 1)
-        vid, titulo = vid.strip(), titulo.strip()
+        campos = linha.rstrip("\r\n").split("\t")
+        vid, titulo = campos[0].strip(), campos[1].strip()
+        if extra == "ARTISTA":
+            donos = norm(" ".join(campos[2:]))
+            if norm(artista) not in donos:
+                continue            # musica de outro artista que apareceu na busca
         if vid and vid not in vistos:
             vistos.add(vid)
             achados.append((vid, titulo))
+            print(f"    . {titulo}", flush=True)
+    p.wait()
     return achados
 
 
@@ -237,8 +249,8 @@ def main():
                 tem.append((vid, titulo))
             else:
                 novos.append((vid, titulo))
-        for _, t in novos:
-            print(f"  NOVA      {t}")
+        for v, t in novos:
+            print(f"  NOVA      {t}   https://music.youtube.com/watch?v={v}")
         for _, t in tem:
             print(f"  ja tenho  {t}")
         print(f"  -> {len(novos)} novas, {len(tem)} ja na biblioteca, {len(arquivo_ja)} ja baixadas antes "
