@@ -26,6 +26,11 @@ ENTRADA = r"G:\Meu Drive\Musicas\Entrada"
 ARQUIVO = Path(os.path.expanduser("~")) / "Desktop" / "artistas.txt"
 FILTRO = "duration>60 & duration<600"
 INVALIDOS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
+# titulos que nao sao a musica de estudio: ao vivo, ensaio, entrevista, demo, remix, karaoke etc.
+TITULO_LIXO = re.compile(
+    r"\b(live|ao vivo|take \d+|interview|entrevista|demo|rehearsal|ensaio|remix|karaoke|playback|"
+    r"instrumental|broadcast|outtake|alternate|alternative version|session|bootleg|tribute|cover|"
+    r"happy birthday|soundcheck|medley|megamix|speech|commentary)\b", re.I)
 
 
 def limpa(nome):
@@ -84,7 +89,7 @@ def alvo_ytdlp(artista, link, busca_n, ytdlp="yt-dlp"):
     Aceita video, playlist, album, busca e canal (inclusive canal 'Topic' do YouTube Music, que so tem a aba Lancamentos)."""
     if not link:
         busca = f"https://music.youtube.com/search?q={quote_plus(artista)}#songs"
-        return busca, None, "busca no YouTube Music: so musicas desse artista", "ARTISTA"
+        return busca, 40, "busca no YouTube Music: so musicas desse artista (as 40 primeiras)", "ARTISTA"
     link = normalizar_link(link)
     u = urlparse(link)
     if u.path.rstrip("/").endswith("/results") and "search_query" in parse_qs(u.query):
@@ -149,6 +154,8 @@ def listar(ytdlp, artista, alvo, limite, extra=""):
             donos = norm(" ".join(campos[2:]))
             if norm(artista) not in donos:
                 continue            # musica de outro artista que apareceu na busca
+        if TITULO_LIXO.search(titulo):
+            continue                # ao vivo, take, entrevista, demo, remix etc.
         if vid and vid not in vistos:
             vistos.add(vid)
             achados.append((vid, titulo))

@@ -51,7 +51,7 @@ ENFEITE = re.compile(r"^(ao vivo|oficial|official|clipe|video|v[ií]deo|version 
 
 POWERSHELL = os.environ.get("PAINEL_POWERSHELL", "powershell")
 # Unicos comandos que o painel sabe rodar (lista fixa: nada vem do navegador alem da escolha do nome).
-PASSO_LIMITE_S = int(os.environ.get("PAINEL_PASSO_LIMITE", 45 * 60))   # um passo que passar disso e encerrado
+PASSO_LIMITE_S = int(os.environ.get("PAINEL_PASSO_LIMITE", 3 * 60 * 60))   # um passo que passar disso e encerrado
 BATIMENTO_S = int(os.environ.get("PAINEL_BATIMENTO", 60))             # "ainda rodando" a cada tanto
 TAREFAS = {
     "atualizar": ("Atualizar o catalogo", [["atualizar_musicas.ps1"]]),
