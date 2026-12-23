@@ -136,13 +136,13 @@ class AbaInicio extends StatelessWidget {
           itemBuilder: (_, i) {
             final g = generos[i];
             return InkWell(
-              borderRadius: BorderRadius.circular(6),
+              borderRadius: BorderRadius.circular(12),
               onTap: () => Navigator.push(context,
                   MaterialPageRoute(builder: (_) => TelaGenero(cat, g))),
               child: Container(
                 decoration: BoxDecoration(
                     color: const Color(0xFF2A2A2A),
-                    borderRadius: BorderRadius.circular(6)),
+                    borderRadius: BorderRadius.circular(12)),
                 clipBehavior: Clip.antiAlias,
                 child: Row(children: [
                   Container(

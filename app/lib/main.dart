@@ -51,6 +51,15 @@ class SonoraApp extends StatelessWidget {
           navigationBarTheme: const NavigationBarThemeData(
               backgroundColor: Color(0xFF181818),
               indicatorColor: Color(0xFF2A2A2A)),
+          chipTheme: ChipThemeData(
+              backgroundColor: const Color(0xFF1E1E1E),
+              side: const BorderSide(color: Color(0xFF333333)),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20))),
+          filledButtonTheme: FilledButtonThemeData(
+              style: FilledButton.styleFrom(
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(24)))),
         ),
         home: const Splash(),
       );

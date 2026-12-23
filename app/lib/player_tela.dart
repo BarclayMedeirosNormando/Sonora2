@@ -72,10 +72,20 @@ class PlayerTela extends StatelessWidget {
                       p.anterior();
                     }
                   },
-                  child: Hero(
-                      tag: 'capa-player',
-                      child: capa(f.artista,
-                          tamanho: lado, quadrada: true, foto: f.foto)),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(18),
+                        boxShadow: const [
+                          BoxShadow(
+                              color: Color(0x80000000),
+                              blurRadius: 36,
+                              offset: Offset(0, 16))
+                        ]),
+                    child: Hero(
+                        tag: 'capa-player',
+                        child: capa(f.artista,
+                            tamanho: lado, quadrada: true, foto: f.foto)),
+                  ),
                 ),
                 const SizedBox(height: 24),
                 Row(children: [

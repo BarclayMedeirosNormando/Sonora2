@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
@@ -347,7 +348,78 @@ String _textoErro(String c) => switch (c) {
 
 enum _Modo { entrar, criar, confirmar }
 
-/// Tela de entrada: Google, e-mail e senha (com confirmacao por e-mail).
+/// Sorteia artistas com foto para o mosaico da tela de entrada. Muda a cada
+/// abertura: pega entre os mais cheios de musicas, mistura e limita 3 por genero.
+List<ArtistaResumo> _sortearMosaico(Catalogo cat, {int quantos = 16}) {
+  final comFoto = cat.artistas.where((a) => a.foto != null).toList()
+    ..sort((a, b) => b.faixas.compareTo(a.faixas));
+  final origem = comFoto.length >= quantos ? comFoto : cat.artistas.toList();
+  final base = origem.take(100).toList()..shuffle(math.Random());
+  final porGenero = <String, int>{};
+  final r = <ArtistaResumo>[];
+  for (final a in base) {
+    final n = porGenero[a.genero] ?? 0;
+    if (n >= 3) continue;
+    porGenero[a.genero] = n + 1;
+    r.add(a);
+    if (r.length == quantos) break;
+  }
+  // se o limite por genero deixou faltando, completa com o que sobrou
+  for (final a in base) {
+    if (r.length >= quantos) break;
+    if (!r.contains(a)) r.add(a);
+  }
+  return r;
+}
+
+/// Mosaico inclinado com as fotos dos artistas, que some no fundo escuro.
+class _Mosaico extends StatelessWidget {
+  final List<ArtistaResumo> artistas;
+  final double altura;
+  const _Mosaico(this.artistas, this.altura);
+
+  @override
+  Widget build(BuildContext context) {
+    final larg = MediaQuery.sizeOf(context).width;
+    final lado = larg * 1.5;
+    const folga = 12.0;
+    final tile = (lado - 3 * folga) / 4 - 0.5; // folga evita quebrar a linha por arredondamento
+    return SizedBox(
+      height: altura,
+      width: double.infinity,
+      child: Stack(clipBehavior: Clip.hardEdge, children: [
+        Positioned(
+          left: -larg * 0.25,
+          top: -altura * 0.12,
+          width: lado,
+          height: altura * 1.7,
+          child: Transform.rotate(
+            angle: -0.21,
+            child: Wrap(spacing: folga, runSpacing: folga, children: [
+              for (final a in artistas)
+                capa(a.nome, tamanho: tile, quadrada: true, foto: a.foto),
+            ]),
+          ),
+        ),
+        const Positioned.fill(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Color(0x26121212), Color(0x8C121212), Color(0xFF121212)],
+                stops: [0.0, 0.6, 1.0],
+              ),
+            ),
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
+/// Tela de entrada: primeiro as boas-vindas (mosaico de artistas, Google e
+/// e-mail); ao tocar em e-mail ou criar conta abre o formulario.
 class TelaLogin extends StatefulWidget {
   final Catalogo catalogo;
   const TelaLogin(this.catalogo, {super.key});
@@ -361,7 +433,9 @@ class _TelaLoginState extends State<TelaLogin> {
   _Modo _modo = _Modo.entrar;
   bool _ocupado = false;
   bool _verSenha = false;
+  bool _formAberto = false;
   String _aviso = '';
+  late final List<ArtistaResumo> _mosaico = _sortearMosaico(widget.catalogo);
 
   @override
   void dispose() {
@@ -389,7 +463,10 @@ class _TelaLoginState extends State<TelaLogin> {
     }
     setState(() {
       _ocupado = false;
-      if (erro == 'email_nao_confirmado') _modo = _Modo.confirmar;
+      if (erro == 'email_nao_confirmado') {
+        _modo = _Modo.confirmar;
+        _formAberto = true;
+      }
       _aviso = _textoErro(erro);
     });
   }
@@ -413,46 +490,265 @@ class _TelaLoginState extends State<TelaLogin> {
   InputDecoration _campo(String dica, {Widget? fim}) => InputDecoration(
         hintText: dica,
         filled: true,
-        fillColor: const Color(0xFF2A2A2A),
+        fillColor: const Color(0xFF262626),
         suffixIcon: fim,
         border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(28), borderSide: BorderSide.none),
+            borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
       );
+
+  Widget _marca(double lado, double raio, {IconData icone = Icons.graphic_eq}) =>
+      Container(
+        width: lado,
+        height: lado,
+        decoration: BoxDecoration(
+            gradient: const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xFF5DF08F), verde]),
+            borderRadius: BorderRadius.circular(raio),
+            boxShadow: const [
+              BoxShadow(
+                  color: Color(0x661DB954), blurRadius: 32, offset: Offset(0, 10))
+            ]),
+        child: Icon(icone, size: lado * 0.52, color: Colors.black87),
+      );
+
+  Widget _giroOcupado() => const SizedBox(
+      width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2));
+
+  Widget _avisoTexto() => _aviso.isEmpty
+      ? const SizedBox.shrink()
+      : Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: Text(_aviso,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Color(0xFFFFB74D), fontSize: 13)),
+        );
 
   @override
   Widget build(BuildContext context) {
+    final boasVindas = !_formAberto && _modo != _Modo.confirmar;
+    return Scaffold(
+      body: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 280),
+        child: boasVindas
+            ? KeyedSubtree(key: const ValueKey('boas-vindas'), child: _boasVindas())
+            : KeyedSubtree(key: const ValueKey('formulario'), child: _formulario()),
+      ),
+    );
+  }
+
+  Widget _boasVindas() {
+    return LayoutBuilder(builder: (context, c) {
+      final altura = c.maxHeight * 0.55;
+      return Stack(children: [
+        Positioned(
+            left: 0,
+            right: 0,
+            top: 0,
+            child: _Mosaico(_mosaico, altura)),
+        Positioned(
+          left: 0,
+          right: 0,
+          top: altura * 0.30,
+          child: Column(children: [
+            _marca(72, 22),
+            const SizedBox(height: 14),
+            const Text('Sonora',
+                style: TextStyle(
+                    fontSize: 38,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -1,
+                    shadows: [Shadow(color: Color(0xB3000000), blurRadius: 18)])),
+          ]),
+        ),
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          child: SafeArea(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(28, 0, 28, 24),
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    const Text('Milhares de músicas.\nUma conta só.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                            fontSize: 28,
+                            height: 1.2,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -0.4)),
+                    const SizedBox(height: 22),
+                    FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                          backgroundColor: Colors.white,
+                          foregroundColor: const Color(0xFF121212),
+                          minimumSize: const Size.fromHeight(54),
+                          shape: const StadiumBorder()),
+                      onPressed: _ocupado
+                          ? null
+                          : () => _rodar(LoginService.i.entrarGoogle),
+                      icon: _ocupado
+                          ? _giroOcupado()
+                          : const Icon(Icons.g_mobiledata, size: 30),
+                      label: const Text('Continuar com Google',
+                          style: TextStyle(fontWeight: FontWeight.w600)),
+                    ),
+                    const SizedBox(height: 12),
+                    OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.white,
+                          side: const BorderSide(color: Color(0xFF5A5A5A)),
+                          minimumSize: const Size.fromHeight(54),
+                          shape: const StadiumBorder()),
+                      onPressed: _ocupado
+                          ? null
+                          : () => setState(() {
+                                _formAberto = true;
+                                _modo = _Modo.entrar;
+                                _aviso = '';
+                              }),
+                      child: const Text('Entrar com e-mail',
+                          style: TextStyle(fontWeight: FontWeight.w600)),
+                    ),
+                    _avisoTexto(),
+                    const SizedBox(height: 6),
+                    Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                      const Text('Primeira vez aqui?',
+                          style: TextStyle(color: cinzaTexto)),
+                      TextButton(
+                          onPressed: _ocupado
+                              ? null
+                              : () => setState(() {
+                                    _formAberto = true;
+                                    _modo = _Modo.criar;
+                                    _aviso = '';
+                                  }),
+                          child: const Text('Criar conta',
+                              style: TextStyle(fontWeight: FontWeight.w600))),
+                    ]),
+                  ]),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ]);
+    });
+  }
+
+  Widget _formulario() {
     final confirmar = _modo == _Modo.confirmar;
     final criar = _modo == _Modo.criar;
-    return Scaffold(
-      body: SafeArea(
+    return Stack(children: [
+      const Positioned.fill(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: RadialGradient(
+              center: Alignment(0, -0.7),
+              radius: 0.95,
+              colors: [Color(0x611DB954), Color(0x001DB954)],
+            ),
+          ),
+        ),
+      ),
+      SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(28),
+            padding: const EdgeInsets.fromLTRB(24, 56, 24, 24),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 420),
               child: Column(mainAxisSize: MainAxisSize.min, children: [
-                Icon(confirmar ? Icons.mark_email_unread_outlined : Icons.lock_open,
-                    size: 64, color: verde),
+                _marca(64, 20,
+                    icone: confirmar
+                        ? Icons.mark_email_unread_outlined
+                        : Icons.graphic_eq),
                 const SizedBox(height: 16),
                 Text(
                     confirmar
                         ? 'Confirme seu e-mail'
                         : criar
                             ? 'Criar conta'
-                            : 'Entrar no Sonora',
-                    style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700)),
+                            : 'Bem-vindo de volta',
+                    style: const TextStyle(
+                        fontSize: 28,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.4)),
                 const SizedBox(height: 10),
                 Text(
                     confirmar
                         ? 'Abra o link que enviamos para ${_email.text.trim()} e depois toque em "Já confirmei".'
-                        : 'Entre com a sua conta para ouvir.',
+                        : criar
+                            ? 'Crie sua conta para ouvir.'
+                            : 'Entre para continuar ouvindo.',
                     textAlign: TextAlign.center,
                     style: const TextStyle(color: cinzaTexto)),
                 const SizedBox(height: 24),
                 if (!confirmar) ...[
+                  Container(
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(
+                        color: const Color(0x0FFFFFFF),
+                        borderRadius: BorderRadius.circular(24),
+                        border: Border.all(color: const Color(0x1FFFFFFF))),
+                    child: Column(children: [
+                      TextField(
+                        controller: _email,
+                        keyboardType: TextInputType.emailAddress,
+                        autocorrect: false,
+                        decoration: _campo('E-mail'),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: _senha,
+                        obscureText: !_verSenha,
+                        decoration: _campo('Senha',
+                            fim: IconButton(
+                                icon: Icon(_verSenha
+                                    ? Icons.visibility_off
+                                    : Icons.visibility),
+                                onPressed: () =>
+                                    setState(() => _verSenha = !_verSenha))),
+                      ),
+                      const SizedBox(height: 16),
+                      FilledButton(
+                        style: FilledButton.styleFrom(
+                            backgroundColor: verde,
+                            foregroundColor: Colors.black,
+                            minimumSize: const Size.fromHeight(52),
+                            shape: const StadiumBorder()),
+                        onPressed: _ocupado
+                            ? null
+                            : () => _rodar(() => criar
+                                ? LoginService.i.criarConta(_email.text, _senha.text)
+                                : LoginService.i
+                                    .entrarEmail(_email.text, _senha.text)),
+                        child: _ocupado
+                            ? _giroOcupado()
+                            : Text(criar ? 'Criar conta' : 'Entrar',
+                                style:
+                                    const TextStyle(fontWeight: FontWeight.w700)),
+                      ),
+                      if (!criar) ...[
+                        const SizedBox(height: 4),
+                        TextButton(
+                            onPressed: _ocupado ? null : _esqueci,
+                            child: const Text('Esqueci a senha')),
+                      ],
+                    ]),
+                  ),
+                  const SizedBox(height: 18),
+                  const Text('ou',
+                      style: TextStyle(color: cinzaTexto, fontSize: 13)),
+                  const SizedBox(height: 14),
                   OutlinedButton.icon(
                     style: OutlinedButton.styleFrom(
-                        minimumSize: const Size.fromHeight(46)),
+                        foregroundColor: Colors.white,
+                        side: const BorderSide(color: Color(0xFF4A4A4A)),
+                        minimumSize: const Size.fromHeight(52),
+                        shape: const StadiumBorder()),
                     onPressed: _ocupado
                         ? null
                         : () => _rodar(LoginService.i.entrarGoogle),
@@ -463,7 +759,10 @@ class _TelaLoginState extends State<TelaLogin> {
                     const SizedBox(height: 10),
                     OutlinedButton.icon(
                       style: OutlinedButton.styleFrom(
-                          minimumSize: const Size.fromHeight(46)),
+                          foregroundColor: Colors.white,
+                          side: const BorderSide(color: Color(0xFF4A4A4A)),
+                          minimumSize: const Size.fromHeight(52),
+                          shape: const StadiumBorder()),
                       onPressed: _ocupado
                           ? null
                           : () => _rodar(LoginService.i.entrarMicrosoft),
@@ -471,75 +770,25 @@ class _TelaLoginState extends State<TelaLogin> {
                       label: const Text('Continuar com Microsoft / Hotmail'),
                     ),
                   ],
-                  const SizedBox(height: 18),
-                  const Text('ou use e-mail e senha',
-                      style: TextStyle(color: cinzaTexto, fontSize: 12)),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: _email,
-                    keyboardType: TextInputType.emailAddress,
-                    autocorrect: false,
-                    decoration: _campo('E-mail'),
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: _senha,
-                    obscureText: !_verSenha,
-                    decoration: _campo('Senha',
-                        fim: IconButton(
-                            icon: Icon(_verSenha
-                                ? Icons.visibility_off
-                                : Icons.visibility),
-                            onPressed: () =>
-                                setState(() => _verSenha = !_verSenha))),
-                  ),
-                  const SizedBox(height: 14),
-                  FilledButton(
-                    style: FilledButton.styleFrom(
-                        backgroundColor: verde,
-                        foregroundColor: Colors.black,
-                        minimumSize: const Size.fromHeight(46)),
-                    onPressed: _ocupado
-                        ? null
-                        : () => _rodar(() => criar
-                            ? LoginService.i.criarConta(_email.text, _senha.text)
-                            : LoginService.i.entrarEmail(_email.text, _senha.text)),
-                    child: _ocupado
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2))
-                        : Text(criar ? 'Criar conta' : 'Entrar'),
-                  ),
-                  const SizedBox(height: 6),
-                  Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                    TextButton(
-                        onPressed: _ocupado
-                            ? null
-                            : () => setState(() {
-                                  _modo = criar ? _Modo.entrar : _Modo.criar;
-                                  _aviso = '';
-                                }),
-                        child: Text(criar ? 'Já tenho conta' : 'Criar conta')),
-                    if (!criar)
-                      TextButton(
-                          onPressed: _ocupado ? null : _esqueci,
-                          child: const Text('Esqueci a senha')),
-                  ]),
+                  const SizedBox(height: 8),
+                  TextButton(
+                      onPressed: _ocupado
+                          ? null
+                          : () => setState(() {
+                                _modo = criar ? _Modo.entrar : _Modo.criar;
+                                _aviso = '';
+                              }),
+                      child: Text(criar ? 'Já tenho conta' : 'Criar conta')),
                 ] else ...[
                   FilledButton.icon(
                     style: FilledButton.styleFrom(
                         backgroundColor: verde,
                         foregroundColor: Colors.black,
-                        minimumSize: const Size.fromHeight(46)),
+                        minimumSize: const Size.fromHeight(52),
+                        shape: const StadiumBorder()),
                     onPressed:
                         _ocupado ? null : () => _rodar(LoginService.i.jaConfirmei),
-                    icon: _ocupado
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2))
-                        : const Icon(Icons.check),
+                    icon: _ocupado ? _giroOcupado() : const Icon(Icons.check),
                     label: const Text('Já confirmei'),
                   ),
                   const SizedBox(height: 6),
@@ -567,18 +816,32 @@ class _TelaLoginState extends State<TelaLogin> {
                             },
                       child: const Text('Usar outro e-mail')),
                 ],
-                if (_aviso.isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  Text(_aviso,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(color: Color(0xFFFFB74D), fontSize: 13)),
-                ],
+                _avisoTexto(),
               ]),
             ),
           ),
         ),
       ),
-    );
+      if (!confirmar)
+        SafeArea(
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: Padding(
+              padding: const EdgeInsets.all(4),
+              child: IconButton(
+                  tooltip: 'Voltar',
+                  icon: const Icon(Icons.arrow_back),
+                  onPressed: _ocupado
+                      ? null
+                      : () => setState(() {
+                            _formAberto = false;
+                            _modo = _Modo.entrar;
+                            _aviso = '';
+                          })),
+            ),
+          ),
+        ),
+    ]);
   }
 }
 
