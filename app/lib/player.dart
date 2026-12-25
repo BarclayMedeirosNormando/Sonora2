@@ -12,6 +12,7 @@ import 'config.dart';
 import 'downloads.dart';
 import 'radio.dart';
 import 'telemetria.dart';
+import 'web_tocador.dart';
 
 /// Player unico do app: fila, tocar/pausar, proxima/anterior, embaralhar,
 /// repetir e timer para dormir.
@@ -22,10 +23,22 @@ class PlayerService extends ChangeNotifier {
     // com a tela apagada, mesmo se o Android suspender o codigo Dart.
     _audio.currentIndexStream.listen(_mudouIndice);
     _audio.playbackEventStream.listen((_) {}, onError: _erroNativo);
+    final w = _w;
+    if (w != null) {
+      // Web (iPhone): um unico <audio> reaproveitado, ver web_tocador_web.dart.
+      w.aoTerminar = _webTerminou;
+      w.aoErro = _webErro;
+      w.aoMudarEstado = notifyListeners;
+      w.aoProxima = () => proxima();
+      w.aoAnterior = () => anterior();
+    }
   }
   static final PlayerService instancia = PlayerService._();
 
   final AudioPlayer _audio = AudioPlayer();
+  final WebTocador? _w = kIsWeb ? WebTocador() : null;
+  List<int> _ordem = []; // so web: ordem de reproducao (indices da fila)
+  int _pos = 0; // so web: posicao dentro de _ordem
   final Random _rng = Random();
   ConcatenatingAudioSource _fonte = ConcatenatingAudioSource(children: []);
   String _appId = '';
@@ -44,9 +57,74 @@ class PlayerService extends ChangeNotifier {
   int get indice => _indice;
   Faixa? get atual =>
       (_indice >= 0 && _indice < _fila.length) ? _fila[_indice] : null;
-  bool get tocando => _audio.playing;
-  Stream<Duration> get posicao => _audio.positionStream;
-  Stream<Duration?> get duracao => _audio.durationStream;
+  bool get tocando => _w != null ? _w.tocando : _audio.playing;
+  Stream<Duration> get posicao => _w != null ? _w.posicao : _audio.positionStream;
+  Stream<Duration?> get duracao => _w != null ? _w.duracao : _audio.durationStream;
+
+  // ---------- Web (um unico elemento de audio) ----------
+  void _webOrdem() {
+    final n = _fila.length;
+    final cur = _indice.clamp(0, n == 0 ? 0 : n - 1);
+    final resto = [for (var i = 0; i < n; i++) if (i != cur) i];
+    if (embaralhar) resto.shuffle(_rng);
+    if (embaralhar) {
+      _ordem = [cur, ...resto];
+      _pos = 0;
+    } else {
+      _ordem = [for (var i = 0; i < n; i++) i];
+      _pos = cur;
+    }
+  }
+
+  Future<void> _webTocarIndice(int i) async {
+    final w = _w;
+    if (w == null || i < 0 || i >= _fila.length) return;
+    _indice = i;
+    final f = _fila[i];
+    erro = null;
+    _marcarInicio(f);
+    notifyListeners();
+    final local = DownloadService.i.fonteLocal(f.id);
+    final url = local ?? (modoRadio ? urlRadioStream : urlAudio(f.id, _appId));
+    await w.carregar(url,
+        titulo: f.tituloCompleto,
+        artista: f.artista,
+        arte: (f.foto != null && f.foto!.startsWith('http')) ? f.foto : null,
+        aoVivo: modoRadio);
+    notifyListeners();
+  }
+
+  Future<void> _webAvancar(int passo, {bool automatico = false}) async {
+    if (_fila.isEmpty || _ordem.isEmpty) return;
+    if (automatico && repetir == 2) {
+      _w?.ir(Duration.zero);
+      await _w?.tocar();
+      return;
+    }
+    var np = _pos + passo;
+    if (np >= _ordem.length) {
+      if (repetir == 1 || !automatico) {
+        if (embaralhar) _webOrdem();
+        np = 0;
+      } else {
+        _w?.pausar();
+        return;
+      }
+    }
+    if (np < 0) np = _ordem.length - 1;
+    _pos = np;
+    await _webTocarIndice(_ordem[np]);
+  }
+
+  void _webTerminou() {
+    if (modoRadio) return;
+    _webAvancar(1, automatico: true);
+  }
+
+  void _webErro(String e) {
+    if (_indice < 0 || _indice >= _fila.length) return;
+    _diagnosticarErro(e, _indice);
+  }
 
   Future<void> tocarLista(List<Faixa> lista, int indice,
       {bool aleatorio = false}) async {
@@ -80,6 +158,12 @@ class PlayerService extends ChangeNotifier {
     notifyListeners();
     try {
       _appId = await AcessoService.i.obterId();
+      if (_w != null) {
+        _webOrdem();
+        await _webTocarIndice(alvo);
+        notifyListeners();
+        return;
+      }
       _fonte = ConcatenatingAudioSource(children: [for (final f in _fila) _fonteDe(f)]);
       await _audio.setLoopMode(_modoRepetir());
       await _audio.setShuffleModeEnabled(embaralhar);
@@ -124,6 +208,14 @@ class PlayerService extends ChangeNotifier {
     _marcado = 'radio'; // nao entra em "tocadas recentemente" nem na telemetria
     notifyListeners();
     try {
+      if (_w != null) {
+        _ordem = [0];
+        _pos = 0;
+        await _w.carregar(urlRadioStream,
+            titulo: 'Rádio Onda Plural', artista: 'Ao vivo', aoVivo: true);
+        notifyListeners();
+        return;
+      }
       _fonte = ConcatenatingAudioSource(children: [
         AudioSource.uri(Uri.parse(urlRadioStream),
             tag: MediaItem(
@@ -163,6 +255,7 @@ class PlayerService extends ChangeNotifier {
   /// Falha ao abrir uma faixa: descobre o motivo no servidor (limite diario, sessao
   /// expirada, conta bloqueada) e mostra uma mensagem clara; senao pula a faixa.
   void _erroNativo(Object e, StackTrace st) {
+    if (_w != null) return;
     final i = _audio.currentIndex; // PlayerException nao informa o indice; a faixa com erro e a atual
     _diagnosticarErro(e, i);
   }
@@ -196,17 +289,31 @@ class PlayerService extends ChangeNotifier {
     if (motivo != null) {
       erro = motivo;
       notifyListeners();
-      await _audio.pause();
+      if (_w != null) {
+        _w.pausar();
+      } else {
+        await _audio.pause();
+      }
       return;
     }
     erro = 'Nao foi possivel tocar: $e';
     notifyListeners();
+    if (_w != null) {
+      if (_pos + 1 < _ordem.length) _webAvancar(1, automatico: true);
+      return;
+    }
     if (_audio.hasNext) _audio.seekToNext();
   }
 
   Future<void> tocarIndice(int i) async {
     if (i < 0 || i >= _fila.length) return;
     erro = null;
+    if (_w != null) {
+      final k = _ordem.indexOf(i);
+      if (k >= 0) _pos = k;
+      await _webTocarIndice(i);
+      return;
+    }
     try {
       await _audio.seek(Duration.zero, index: i);
       _audio.play();
@@ -220,25 +327,39 @@ class PlayerService extends ChangeNotifier {
   void _agendarTelemetria(Faixa f) {
     _telemetria?.cancel();
     _telemetria = Timer(const Duration(seconds: 8), () {
-      if (atual?.id == f.id && _audio.playing) {
+      if (atual?.id == f.id && tocando) {
         TelemetriaService.i.registrarPlay(f, Catalogo.generoDe(f.artistaId));
       }
     });
   }
 
   Future<void> alternar() async {
+    if (_w != null) {
+      tocando ? _w.pausar() : await _w.tocar();
+      notifyListeners();
+      return;
+    }
     _audio.playing ? await _audio.pause() : _audio.play();
     notifyListeners();
   }
 
   Future<void> proxima() async {
     if (_fila.isEmpty || modoRadio) return;
+    if (_w != null) return _webAvancar(1);
     await _audio.seekToNext();
     if (!_audio.playing) _audio.play();
   }
 
   Future<void> anterior() async {
     if (modoRadio) return;
+    if (_w != null) {
+      if (_w.posicaoAtual.inSeconds > 3) {
+        _w.ir(Duration.zero);
+      } else {
+        await _webAvancar(-1);
+      }
+      return;
+    }
     if ((await _audio.position).inSeconds > 3) {
       await _audio.seek(Duration.zero);
     } else {
@@ -246,10 +367,21 @@ class PlayerService extends ChangeNotifier {
     }
   }
 
-  Future<void> ir(Duration d) => _audio.seek(d);
+  Future<void> ir(Duration d) async {
+    if (_w != null) {
+      _w.ir(d);
+      return;
+    }
+    await _audio.seek(d);
+  }
 
   void alternarEmbaralhar() {
     embaralhar = !embaralhar;
+    if (_w != null) {
+      _webOrdem();
+      notifyListeners();
+      return;
+    }
     _audio.setShuffleModeEnabled(embaralhar);
     if (embaralhar) _audio.shuffle();
     notifyListeners();
@@ -257,7 +389,7 @@ class PlayerService extends ChangeNotifier {
 
   void alternarRepetir() {
     repetir = (repetir + 1) % 3;
-    _audio.setLoopMode(_modoRepetir());
+    if (_w == null) _audio.setLoopMode(_modoRepetir());
     notifyListeners();
   }
 
@@ -269,7 +401,11 @@ class PlayerService extends ChangeNotifier {
     }
     final pos = _indice + 1 > _fila.length ? _fila.length : _indice + 1;
     _fila.insert(pos, f);
-    _fonte.insert(pos, _fonteDe(f));
+    if (_w != null) {
+      _webOrdem();
+    } else {
+      _fonte.insert(pos, _fonteDe(f));
+    }
     notifyListeners();
   }
 
@@ -280,7 +416,11 @@ class PlayerService extends ChangeNotifier {
       return;
     }
     _fila.add(f);
-    _fonte.add(_fonteDe(f));
+    if (_w != null) {
+      _webOrdem();
+    } else {
+      _fonte.add(_fonteDe(f));
+    }
     notifyListeners();
   }
 
@@ -290,8 +430,12 @@ class PlayerService extends ChangeNotifier {
     if (para > de) para -= 1;
     final f = _fila.removeAt(de);
     _fila.insert(para, f);
-    _fonte.move(de, para);
     if (atual != null) _indice = _fila.indexOf(atual);
+    if (_w != null) {
+      _webOrdem();
+    } else {
+      _fonte.move(de, para);
+    }
     notifyListeners();
   }
 
@@ -302,7 +446,11 @@ class PlayerService extends ChangeNotifier {
     sonoAte = null;
     try {
       if (modoRadio) RadioService.i.parar();
-      await _audio.stop();
+      if (_w != null) {
+        _w.parar();
+      } else {
+        await _audio.stop();
+      }
     } catch (_) {}
     _fila = [];
     _indice = -1;
@@ -319,7 +467,7 @@ class PlayerService extends ChangeNotifier {
     if (d != null) {
       sonoAte = DateTime.now().add(d);
       _sono = Timer(d, () {
-        _audio.pause();
+        _w != null ? _w.pausar() : _audio.pause();
         sonoAte = null;
         notifyListeners();
       });
