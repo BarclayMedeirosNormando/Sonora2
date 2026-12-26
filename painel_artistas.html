@@ -655,7 +655,7 @@ a.link{color:var(--verde)}
       if (st.rodando) { setTimeout(function () { acompanhar(st.total); }, 1000); return; }
       publicando = false; $("btnFecharPub").disabled = false;
       if (st.codigo === 0) {
-        $("pubEstado").textContent = "Pronto! Catálogo publicado. Os aparelhos recebem ao abrir o app.";
+        $("pubEstado").textContent = "Pronto! Catálogo atualizado e web publicada. O app recebe ao abrir (a web pode levar 1-2 min para atualizar).";
         edits = {}; salvarLocal();
         carregarDoServidor().catch(function () {});
       } else {
@@ -668,7 +668,7 @@ a.link{color:var(--verde)}
   $("btnPublicar").onclick = function () {
     if (publicando) return;
     publicando = true; this.disabled = true;
-    $("pubLog").textContent = ""; $("pubEstado").className = "estado"; $("pubEstado").textContent = "Gravando correções e atualizando o catálogo... (pode levar alguns minutos)";
+    $("pubLog").textContent = ""; $("pubEstado").className = "estado"; $("pubEstado").textContent = "Gravando correções, atualizando o catálogo e publicando a web... (pode levar vários minutos)";
     $("btnFecharPub").disabled = true; abrirJanela("janPublicar");
     postar("/api/publicar", gerarLinhas()).then(function (j) {
       if (!j.ok) {

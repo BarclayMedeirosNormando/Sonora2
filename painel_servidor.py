@@ -24,6 +24,7 @@ BASE = _SAIDA / "painel" if (_SAIDA / "painel" / "indice.json").exists() else _S
 INDICE = BASE / "indice.json"
 CORRECOES = RAIZ / "etapa1_nomes" / "correcoes.csv"
 PS1 = RAIZ / "atualizar_musicas.ps1"
+PS1_WEB = RAIZ / "publicar_web.ps1"
 
 LINHA_OK = re.compile(r"^(genero;[^;]+;[^;]+|unir;[^;]+;[^;]+|titulo;[\w-]+;[^;]+|foto;[^;]+;(-|https?://\S+))$")
 trava = threading.Lock()
@@ -31,10 +32,12 @@ job = {"rodando": False, "linhas": [], "codigo": None}
 COMANDO = None   # para testes: lista de argumentos que substitui o PowerShell
 
 
-def comando():
+def comandos():
+    """Lista de passos: 1) atualiza o catalogo com as correcoes; 2) publica a web (so roda se o 1 deu certo)."""
     if COMANDO:
-        return COMANDO
-    return ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(PS1), "-SoCorrecoes"]
+        return [COMANDO]
+    base = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File"]
+    return [base + [str(PS1), "-SoCorrecoes"], base + [str(PS1_WEB)]]
 
 
 def validar(texto):
@@ -60,18 +63,25 @@ def gravar(linhas):
 def rodar():
     job.update(rodando=True, linhas=[], codigo=None)
     try:
-        p = subprocess.Popen(comando(), cwd=str(RAIZ), stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-        for bruta in p.stdout:
-            for enc in ("utf-8", "cp850", "cp1252"):
-                try:
-                    t = bruta.decode(enc)
-                    break
-                except UnicodeDecodeError:
-                    continue
-            t = t.rstrip("\r\n")
-            if t.strip():
-                job["linhas"].append(t)
-        job["codigo"] = p.wait()
+        passos = comandos()
+        for n, cmd in enumerate(passos, 1):
+            if len(passos) > 1:
+                job["linhas"].append("=== passo %d/%d: %s ===" % (n, len(passos), "atualizar o catalogo" if n == 1 else "publicar a web"))
+            p = subprocess.Popen(cmd, cwd=str(RAIZ), stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            for bruta in p.stdout:
+                for enc in ("utf-8", "cp850", "cp1252"):
+                    try:
+                        t = bruta.decode(enc)
+                        break
+                    except UnicodeDecodeError:
+                        continue
+                t = t.rstrip("\r\n")
+                if t.strip():
+                    job["linhas"].append(t)
+            job["codigo"] = p.wait()
+            if job["codigo"] != 0:
+                job["linhas"].append("Parei aqui: o passo %d terminou com erro (codigo %s)." % (n, job["codigo"]))
+                break
     except Exception as e:  # noqa: BLE001
         job["linhas"].append("Erro ao iniciar: %s" % e)
         job["codigo"] = -1
