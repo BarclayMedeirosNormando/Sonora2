@@ -152,15 +152,31 @@ class Catalogo {
   List<ArtistaResumo> doGenero(String genero) =>
       artistas.where((a) => a.genero == genero).toList();
 
-  Future<List<Faixa>> faixasDe(ArtistaResumo a) async {
+  Future<List<Faixa>> faixasDe(ArtistaResumo a) async => (await paginaDe(a)).faixas;
+
+  /// Tudo da pagina do artista. 'top' (ids das mais populares) vem pronto no catalogo;
+  /// catalogos antigos nao tem, e a lista fica vazia.
+  Future<PaginaArtista> paginaDe(ArtistaResumo a) async {
     final txt = await _ler('artistas/${a.id}.json');
     final j = jsonDecode(txt) as Map<String, dynamic>;
-    return (j['faixas'] as List).map((e) {
+    final faixas = (j['faixas'] as List).map((e) {
       final m = e as Map<String, dynamic>;
       return Faixa(m['id'] as String, m['titulo'] as String, a.nome, a.id,
           m['versao'] as String?, a.foto);
     }).toList();
+    final porId = {for (final f in faixas) f.id: f};
+    final top = [
+      for (final id in (j['top'] as List? ?? const []))
+        if (porId[id] != null) porId[id]!
+    ];
+    return PaginaArtista(faixas, top);
   }
+}
+
+class PaginaArtista {
+  final List<Faixa> faixas;
+  final List<Faixa> populares;
+  PaginaArtista(this.faixas, this.populares);
 }
 
 class _EntradaBusca {

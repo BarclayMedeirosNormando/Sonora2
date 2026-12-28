@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'aquecer.dart';
 import 'artista.dart';
 import 'atualizacao.dart';
 import 'biblioteca_usuario.dart';
@@ -26,6 +27,7 @@ class _ShellState extends State<Shell> {
   @override
   void initState() {
     super.initState();
+    Aquecedor.i.iniciar();
     // procura versao nova sem travar a abertura do app
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (mounted) verificarTudo(context, aoAtualizarCatalogo: _trocarCatalogo);

@@ -65,6 +65,12 @@ Write-Host '3/5 Identificando artistas, generos e fotos (precisa de internet)...
 py atualizar.py cache.json --max-artistas 1000 @extra
 if ($LASTEXITCODE -ne 0) { throw 'atualizar.py falhou' }
 
+if (-not $SoCorrecoes) {
+    Write-Host '    Mais tocadas de cada artista (no maximo 4 minutos por vez)...'
+    py buscar_populares.py --max-minutos 4
+    if ($LASTEXITCODE -ne 0) { Write-Host '    AVISO: nao deu para buscar as mais tocadas agora; o catalogo segue sem elas.' }
+}
+
 Write-Host '4/5 Gerando o catalogo...'
 py exportar.py
 if ($LASTEXITCODE -ne 0) { throw 'exportar.py falhou' }

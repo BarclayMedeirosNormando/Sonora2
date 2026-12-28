@@ -1,61 +1,202 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'catalogo.dart';
 import 'downloads_tela.dart';
+import 'fundo_foto.dart';
 import 'player.dart';
 import 'widgets.dart';
 
-class TelaArtista extends StatelessWidget {
+class TelaArtista extends StatefulWidget {
   final Catalogo cat;
   final ArtistaResumo artista;
   const TelaArtista(this.cat, this.artista, {super.key});
+  @override
+  State<TelaArtista> createState() => _TelaArtistaState();
+}
+
+class _TelaArtistaState extends State<TelaArtista> {
+  late final Future<PaginaArtista> _pagina = widget.cat.paginaDe(widget.artista);
+  final _rolagem = ScrollController();
 
   @override
-  Widget build(BuildContext context) => Moldura(
-        appBar: AppBar(backgroundColor: Colors.transparent),
-        atrasDaBarra: true,
-        corpo: FundoDegrade(
-          foto: artista.foto,
-          texto: artista.nome,
-          child: FutureBuilder<List<Faixa>>(
-          future: cat.faixasDe(artista),
+  void dispose() {
+    _rolagem.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final a = widget.artista;
+    final tela = MediaQuery.of(context).size;
+    final larga = tela.width > 700;
+    final alto = larga ? 300.0 : (tela.width * 0.92).clamp(260.0, tela.height * 0.5);
+    return Moldura(
+      atrasDaBarra: true,
+      corpo: CustomScrollView(controller: _rolagem, slivers: [
+        SliverAppBar(
+          pinned: true,
+          expandedHeight: alto,
+          backgroundColor: const Color(0xFF121212),
+          // o nome so aparece na barra depois que a foto encolhe
+          title: AnimatedBuilder(
+            animation: _rolagem,
+            builder: (_, filho) {
+              final rolou = _rolagem.hasClients ? _rolagem.offset : 0.0;
+              final fim = alto - kToolbarHeight;
+              return Opacity(
+                  opacity: ((rolou - fim + 60) / 50).clamp(0.0, 1.0), child: filho);
+            },
+            child: Text(a.nome,
+                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+          ),
+          flexibleSpace: FlexibleSpaceBar(
+            collapseMode: CollapseMode.parallax,
+            background: larga ? _topoLargo(a) : _topoCelular(a),
+          ),
+        ),
+        FutureBuilder<PaginaArtista>(
+          future: _pagina,
           builder: (context, snap) {
             if (snap.hasError) {
-              return Center(child: Text('${snap.error}'));
+              return SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Center(child: Text('${snap.error}')));
             }
             if (!snap.hasData) {
-              return const EsqueletoLista();
+              return const SliverFillRemaining(child: EsqueletoLista());
             }
-            final faixas = snap.data!;
+            final faixas = snap.data!.faixas;
+            final populares = snap.data!.populares;
             final p = PlayerService.instancia;
-            return ListView(children: [
-              Padding(
-                padding: EdgeInsets.fromLTRB(
-                    20, MediaQuery.of(context).padding.top + kToolbarHeight, 20, 16),
-                child: Column(children: [
-                  capa(artista.nome, tamanho: 148, foto: artista.foto),
-                  const SizedBox(height: 16),
-                  Text(artista.nome,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                          fontSize: 26, fontWeight: FontWeight.w700)),
-                  const SizedBox(height: 4),
-                  Text('${artista.genero} · ${faixas.length} músicas',
-                      style: const TextStyle(fontSize: 13, color: cinzaTexto)),
-                ]),
+            return SliverMainAxisGroup(slivers: [
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: BotoesTocar(
+                    aoTocar: () => p.tocarLista(faixas, 0),
+                    aoAleatorio: () => p.tocarLista(faixas, 0, aleatorio: true),
+                    extra: BotaoBaixarLote(faixas, nome: a.nome),
+                  ),
+                ),
               ),
-              BotoesTocar(
-                aoTocar: () => p.tocarLista(faixas, 0),
-                aoAleatorio: () => p.tocarLista(faixas, 0, aleatorio: true),
-                extra: BotaoBaixarLote(faixas, nome: artista.nome),
+              if (populares.isNotEmpty) ...[
+                SliverToBoxAdapter(child: secao('Mais tocadas')),
+                SliverList.builder(
+                  itemCount: populares.length,
+                  itemBuilder: (_, i) => Row(children: [
+                    SizedBox(
+                      width: 36,
+                      child: Text('${i + 1}',
+                          textAlign: TextAlign.end,
+                          style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                              color: cinzaTexto)),
+                    ),
+                    Expanded(
+                      child: LinhaFaixa(
+                          faixa: populares[i],
+                          onTap: () => p.tocarLista(populares, i)),
+                    ),
+                  ]),
+                ),
+              ],
+              SliverToBoxAdapter(child: secao('Músicas')),
+              // so monta as linhas que aparecem na tela (artistas com centenas de musicas)
+              SliverList.builder(
+                itemCount: faixas.length,
+                itemBuilder: (_, i) => LinhaFaixa(
+                    faixa: faixas[i], onTap: () => p.tocarLista(faixas, i)),
               ),
-              secao('Músicas'),
-              for (var i = 0; i < faixas.length; i++)
-                LinhaFaixa(faixa: faixas[i], onTap: () => p.tocarLista(faixas, i)),
             ]);
           },
         ),
+      ]),
+    );
+  }
+
+  /// O nome grande some logo que a pagina rola (o da barra aparece no lugar).
+  Widget _sumindo(Widget filho) => AnimatedBuilder(
+        animation: _rolagem,
+        builder: (_, f) => Opacity(
+            opacity: (1 - (_rolagem.hasClients ? _rolagem.offset : 0.0) / 110)
+                .clamp(0.0, 1.0),
+            child: f),
+        child: filho,
+      );
+
+  Widget _nome(ArtistaResumo a, double tamanho) => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(a.nome,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                    fontSize: tamanho,
+                    height: 1.1,
+                    fontWeight: FontWeight.w800,
+                    shadows: const [Shadow(color: Color(0x99000000), blurRadius: 16)])),
+            const SizedBox(height: 6),
+            Text('${a.genero} · ${a.faixas} músicas',
+                style: const TextStyle(fontSize: 14, color: Color(0xFFD6D6D6))),
+          ]);
+
+  /// Celular: foto de ponta a ponta, sumindo no preto do app.
+  Widget _topoCelular(ArtistaResumo a) => Stack(fit: StackFit.expand, children: [
+        _fotoGrande(a),
+        const DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0x66121212), Color(0x00121212), Color(0xFF121212)],
+              stops: [0.0, 0.35, 1.0],
+            ),
+          ),
+        ),
+        Positioned(left: 20, right: 20, bottom: 12, child: _sumindo(_nome(a, 34))),
+      ]);
+
+  /// Computador/tablet: a foto inteira ao lado do nome, sobre ela mesma desfocada.
+  Widget _topoLargo(ArtistaResumo a) => FundoFoto(
+        foto: a.foto,
+        texto: a.nome,
+        child: Align(
+          alignment: Alignment.bottomLeft,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(28, 0, 28, 24),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+              capa(a.nome, tamanho: 190, quadrada: true, foto: a.foto),
+              const SizedBox(width: 24),
+              Expanded(child: _sumindo(_nome(a, 46))),
+            ]),
+          ),
         ),
       );
+
+  Widget _fotoGrande(ArtistaResumo a) {
+    final normal = LayoutBuilder(
+      builder: (_, c) => OverflowBox(
+        maxWidth: c.maxWidth,
+        maxHeight: c.maxWidth > c.maxHeight ? c.maxWidth : c.maxHeight,
+        child: a.foto == null || !a.foto!.startsWith('http')
+            ? ColoredBox(
+                color: corDe(a.nome),
+                child: Center(
+                    child: Text(inicial(a.nome),
+                        style: const TextStyle(
+                            fontSize: 120, fontWeight: FontWeight.w700))))
+            : CachedNetworkImage(
+                imageUrl: a.foto!,
+                fit: BoxFit.cover,
+                width: double.infinity,
+                height: double.infinity,
+                errorWidget: (_, __, ___) => ColoredBox(color: corDe(a.nome))),
+      ),
+    );
+    return ClipRect(child: normal);
+  }
 }
 
 class TelaGenero extends StatelessWidget {
@@ -66,8 +207,13 @@ class TelaGenero extends StatelessWidget {
   Future<void> _aleatorio() async {
     final artistas = cat.doGenero(genero.nome)..shuffle();
     final faixas = <Faixa>[];
-    for (final a in artistas.take(25)) {
-      faixas.addAll(await cat.faixasDe(a));
+    // le os artistas ao mesmo tempo (um por vez demorava, principalmente na web)
+    final listas = await Future.wait([
+      for (final a in artistas.take(25))
+        cat.faixasDe(a).catchError((_) => <Faixa>[])
+    ]);
+    for (final l in listas) {
+      faixas.addAll(l);
     }
     faixas.shuffle();
     await PlayerService.instancia.tocarLista(faixas, 0);

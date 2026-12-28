@@ -1,5 +1,5 @@
 import 'radio.dart';
-import 'radio_tela.dart';
+import 'dart:async';
 import 'dart:math' as math;
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
@@ -11,8 +11,8 @@ import 'catalogo.dart';
 import 'downloads.dart';
 import 'downloads_tela.dart';
 import 'player.dart';
-import 'player_tela.dart';
 import 'playlists.dart';
+import 'rota_player.dart';
 
 const verde = Color(0xFF1DB954);
 const cinzaTexto = Color(0xFFB3B3B3);
@@ -293,7 +293,18 @@ Widget capa(String texto,
               height: tamanho,
               fit: BoxFit.cover,
               memCacheWidth: tamanho.isFinite ? (tamanho * 2).round() : null,
-              placeholder: (_, __) => reserva,
+              // capa grande: enquanto abre, mostra a miniatura que ja esta na memoria
+              placeholder: (_, __) => tamanho <= 100
+                  ? reserva
+                  : CachedNetworkImage(
+                      imageUrl: foto,
+                      width: tamanho,
+                      height: tamanho,
+                      fit: BoxFit.cover,
+                      memCacheWidth: 80,
+                      fadeInDuration: Duration.zero,
+                      placeholder: (_, __) => reserva,
+                      errorWidget: (_, __, ___) => reserva),
               errorWidget: (_, __, ___) => reserva)
           : Image.asset('assets/catalogo/fotos/$foto',
               width: tamanho,
@@ -337,22 +348,8 @@ class MiniPlayer extends StatelessWidget {
         if (f == null) return const SizedBox.shrink();
         return Material(
           color: const Color(0xFF242424),
-          child: GestureDetector(
-            // arrastar o mini-player para cima abre o player
-            onVerticalDragEnd: (d) {
-              if ((d.primaryVelocity ?? 0) < -300) {
-                Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                        fullscreenDialog: true,
-                        builder: (_) => p.modoRadio ? const RadioTela() : const PlayerTela()));
-              }
-            },
-            child: InkWell(
-            onTap: () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                    fullscreenDialog: true, builder: (_) => p.modoRadio ? const RadioTela() : const PlayerTela())),
+          // toque abre o player; puxar para cima faz ele subir junto com o dedo
+          child: ArrastarParaAbrir(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               p.modoRadio
                   ? const LinearProgressIndicator(
@@ -407,11 +404,14 @@ class MiniPlayer extends StatelessWidget {
                       tooltip: 'Anterior',
                       icon: const Icon(Icons.skip_previous),
                       onPressed: p.anterior),
-                  IconButton(
-                      tooltip: p.tocando ? 'Pausar' : 'Tocar',
-                      iconSize: 30,
-                      icon: Icon(p.tocando ? Icons.pause : Icons.play_arrow),
-                      onPressed: p.alternar),
+                  Carregando(
+                    ativo: p.carregando,
+                    child: IconButton(
+                        tooltip: p.tocando ? 'Pausar' : 'Tocar',
+                        iconSize: 30,
+                        icon: Icon(p.tocando ? Icons.pause : Icons.play_arrow),
+                        onPressed: p.alternar),
+                  ),
                   if (!p.modoRadio) IconButton(
                       tooltip: 'Proxima',
                       icon: const Icon(Icons.skip_next),
@@ -420,11 +420,68 @@ class MiniPlayer extends StatelessWidget {
               ),
             ]),
           ),
-          ),
         );
       },
     );
   }
+}
+
+/// Rodinha verde em volta de um botao enquanto a musica esta sendo buscada.
+/// Espera um instante antes de aparecer, para nao piscar quando toca na hora.
+class Carregando extends StatefulWidget {
+  final bool ativo;
+  final double espessura;
+  final Widget child;
+  const Carregando(
+      {super.key, required this.ativo, required this.child, this.espessura = 2.5});
+  @override
+  State<Carregando> createState() => _CarregandoState();
+}
+
+class _CarregandoState extends State<Carregando> {
+  Timer? _espera;
+  bool _mostrar = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _conferir();
+  }
+
+  @override
+  void didUpdateWidget(covariant Carregando old) {
+    super.didUpdateWidget(old);
+    if (old.ativo != widget.ativo) _conferir();
+  }
+
+  void _conferir() {
+    _espera?.cancel();
+    if (!widget.ativo) {
+      _mostrar = false;
+      return;
+    }
+    _espera = Timer(const Duration(milliseconds: 150), () {
+      if (mounted) setState(() => _mostrar = true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _espera?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Stack(alignment: Alignment.center, children: [
+        if (_mostrar)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: CircularProgressIndicator(
+                  color: verde, strokeWidth: widget.espessura),
+            ),
+          ),
+        widget.child,
+      ]);
 }
 
 /// Menu "..." de uma musica: favoritar, adicionar a playlist, remover da playlist.
@@ -549,7 +606,13 @@ class LinhaFaixa extends StatelessWidget {
               maxLines: 1, overflow: TextOverflow.ellipsis),
           trailing: Row(mainAxisSize: MainAxisSize.min, children: [
             if (tocandoEsta) ...[
-              p.tocando
+              p.carregando
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                          strokeWidth: 2.5, color: verde))
+                  : p.tocando
                   ? const BarrasTocando()
                   : const Icon(Icons.pause, size: 18, color: verde),
               const SizedBox(width: 8),
@@ -595,6 +658,7 @@ class BotoesTocar extends StatelessWidget {
             child: OutlinedButton.icon(
               style: OutlinedButton.styleFrom(
                   minimumSize: const Size.fromHeight(44),
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
                   side: const BorderSide(color: Color(0xFF444444), width: 2)),
               onPressed: aoAleatorio,
               icon: const Icon(Icons.shuffle),

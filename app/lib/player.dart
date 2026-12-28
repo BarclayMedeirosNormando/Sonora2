@@ -31,6 +31,7 @@ class PlayerService extends ChangeNotifier {
       w.aoMudarEstado = notifyListeners;
       w.aoProxima = () => proxima();
       w.aoAnterior = () => anterior();
+      w.posicao.listen(_webPrepararProxima);
     }
   }
   static final PlayerService instancia = PlayerService._();
@@ -52,12 +53,26 @@ class PlayerService extends ChangeNotifier {
   Timer? _sono;
   Timer? _telemetria;
   DateTime? sonoAte;
+  bool _abrindo = false; // do toque ate o player receber a musica
+  int _geracao = 0; // muda a cada lista nova: o que ficou da anterior e ignorado
+  Future<void>? _completando; // Android: resto da fila entrando aos poucos
+  static const _filaInicial = 20;
+  static const _filaBloco = 100;
 
   List<Faixa> get fila => List.unmodifiable(_fila);
   int get indice => _indice;
   Faixa? get atual =>
       (_indice >= 0 && _indice < _fila.length) ? _fila[_indice] : null;
   bool get tocando => _w != null ? _w.tocando : _audio.playing;
+  /// true enquanto a musica ainda esta sendo buscada (mostra a rodinha no botao).
+  bool get carregando {
+    if (_abrindo) return true;
+    if (_w != null) return _w.carregando;
+    final e = _audio.processingState;
+    return _audio.playing &&
+        (e == ProcessingState.loading || e == ProcessingState.buffering);
+  }
+
   Stream<Duration> get posicao => _w != null ? _w.posicao : _audio.positionStream;
   Stream<Duration?> get duracao => _w != null ? _w.duracao : _audio.durationStream;
 
@@ -85,7 +100,9 @@ class PlayerService extends ChangeNotifier {
     _marcarInicio(f);
     notifyListeners();
     final local = DownloadService.i.fonteLocal(f.id);
-    final url = local ?? (modoRadio ? urlRadioStream : urlAudio(f.id, _appId));
+    final url = local ??
+        w.preparada(f.id) ??
+        (modoRadio ? urlRadioStream : urlAudio(f.id, _appId));
     await w.carregar(url,
         titulo: f.tituloCompleto,
         artista: f.artista,
@@ -114,6 +131,23 @@ class PlayerService extends ChangeNotifier {
     if (np < 0) np = _ordem.length - 1;
     _pos = np;
     await _webTocarIndice(_ordem[np]);
+  }
+
+  /// Perto do fim da musica (30 s), ja baixa a proxima para nao haver pausa.
+  void _webPrepararProxima(Duration pos) {
+    final w = _w;
+    final total = w?.duracaoAtual;
+    if (w == null || total == null || modoRadio || repetir == 2 || !w.tocando) return;
+    if (pos.inSeconds < 5 || total - pos > const Duration(seconds: 30)) return;
+    var np = _pos + 1;
+    if (np >= _ordem.length) {
+      if (repetir != 1 || embaralhar || _ordem.length < 2) return;
+      np = 0;
+    }
+    final f = _fila[_ordem[np]];
+    final dl = DownloadService.i;
+    if (dl.modoOffline || dl.fonteLocal(f.id) != null) return;
+    w.preparar(f.id, urlAudio(f.id, _appId));
   }
 
   void _webTerminou() {
@@ -155,26 +189,78 @@ class PlayerService extends ChangeNotifier {
     final alvo = aleatorio ? _rng.nextInt(_fila.length) : indice;
     _indice = alvo;
     _marcarInicio(_fila[alvo]);
+    final ger = ++_geracao;
+    // Fila grande no Android: comeca com as faixas ate um pouco depois da escolhida e poe
+    // o resto enquanto a musica ja toca. So acrescenta no fim: os indices nao mudam.
+    final completa = List.of(_fila);
+    final ate = min(completa.length, alvo + _filaInicial);
+    final resto = _w == null && ate < completa.length ? Completer<void>() : null;
+    _completando = resto?.future;
+    _abrindo = true; // a tela responde ao toque na hora
     notifyListeners();
     try {
       _appId = await AcessoService.i.obterId();
+      if (ger != _geracao) return;
       if (_w != null) {
         _webOrdem();
+        _abrindo = false; // daqui em diante quem informa e o proprio elemento de audio
         await _webTocarIndice(alvo);
         notifyListeners();
         return;
       }
-      _fonte = ConcatenatingAudioSource(children: [for (final f in _fila) _fonteDe(f)]);
+      final fonte = ConcatenatingAudioSource(
+          children: [for (final f in completa.take(ate)) _fonteDe(f)]);
+      _fonte = fonte;
       await _audio.setLoopMode(_modoRepetir());
       await _audio.setShuffleModeEnabled(embaralhar);
       await _audio.setAudioSource(_fonte,
           initialIndex: alvo, initialPosition: Duration.zero);
+      if (ger != _geracao) return;
       if (embaralhar) await _audio.shuffle();
       _audio.play();
     } catch (e) {
+      if (ger != _geracao) return; // tocou em outra musica antes desta abrir
       erro = 'Nao foi possivel tocar: $e';
     }
+    if (resto != null) _completarFila(ger, _fonte, completa, ate, resto);
+    _abrindo = false;
     notifyListeners();
+  }
+
+  Future<void> _completarFila(int ger, ConcatenatingAudioSource fonte,
+      List<Faixa> lista, int de, Completer<void> pronto) async {
+    try {
+      await _audio.processingStateStream
+          .firstWhere((e) => e == ProcessingState.ready)
+          .timeout(const Duration(seconds: 5));
+    } catch (_) {}
+    try {
+      for (var i = de; i < lista.length; i += _filaBloco) {
+        if (ger != _geracao) return;
+        await fonte.addAll([
+          for (final f in lista.skip(i).take(_filaBloco)) _fonteDe(f)
+        ]);
+      }
+      if (ger == _geracao && embaralhar) await _audio.shuffle();
+    } catch (_) {
+      // a parte que entrou continua tocando normalmente
+    } finally {
+      if (ger == _geracao) _completando = null;
+      pronto.complete();
+    }
+  }
+
+  /// Muda a fila do player nativo; se ela ainda esta sendo completada, espera a vez.
+  void _naFonte(void Function() acao) {
+    final c = _completando;
+    if (c == null) {
+      acao();
+      return;
+    }
+    final ger = _geracao;
+    c.then((_) {
+      if (ger == _geracao) acao();
+    });
   }
 
   AudioSource _fonteDe(Faixa f) {
@@ -205,12 +291,16 @@ class PlayerService extends ChangeNotifier {
     _indice = 0;
     embaralhar = false;
     erro = null;
+    final ger = ++_geracao;
+    _completando = null;
+    _abrindo = true;
     _marcado = 'radio'; // nao entra em "tocadas recentemente" nem na telemetria
     notifyListeners();
     try {
       if (_w != null) {
         _ordem = [0];
         _pos = 0;
+        _abrindo = false;
         await _w.carregar(urlRadioStream,
             titulo: 'Rádio Onda Plural', artista: 'Ao vivo', aoVivo: true);
         notifyListeners();
@@ -224,10 +314,13 @@ class PlayerService extends ChangeNotifier {
       await _audio.setLoopMode(LoopMode.off);
       await _audio.setShuffleModeEnabled(false);
       await _audio.setAudioSource(_fonte);
+      if (ger != _geracao) return;
       _audio.play();
     } catch (e) {
+      if (ger != _geracao) return;
       erro = 'Nao foi possivel tocar a radio: $e';
     }
+    _abrindo = false;
     notifyListeners();
   }
 
@@ -286,6 +379,7 @@ class PlayerService extends ChangeNotifier {
         }
       } catch (_) {}
     }
+    if (_w != null && i != _indice) return; // ja esta em outra musica
     if (motivo != null) {
       erro = motivo;
       notifyListeners();
@@ -315,6 +409,9 @@ class PlayerService extends ChangeNotifier {
       return;
     }
     try {
+      final ger = _geracao;
+      await _completando; // a faixa pode ainda nao ter entrado na fila do player
+      if (ger != _geracao) return;
       await _audio.seek(Duration.zero, index: i);
       _audio.play();
     } catch (e) {
@@ -404,7 +501,7 @@ class PlayerService extends ChangeNotifier {
     if (_w != null) {
       _webOrdem();
     } else {
-      _fonte.insert(pos, _fonteDe(f));
+      _naFonte(() => _fonte.insert(pos, _fonteDe(f)));
     }
     notifyListeners();
   }
@@ -419,7 +516,7 @@ class PlayerService extends ChangeNotifier {
     if (_w != null) {
       _webOrdem();
     } else {
-      _fonte.add(_fonteDe(f));
+      _naFonte(() => _fonte.add(_fonteDe(f)));
     }
     notifyListeners();
   }
@@ -434,7 +531,8 @@ class PlayerService extends ChangeNotifier {
     if (_w != null) {
       _webOrdem();
     } else {
-      _fonte.move(de, para);
+      final destino = para;
+      _naFonte(() => _fonte.move(de, destino));
     }
     notifyListeners();
   }
@@ -444,6 +542,9 @@ class PlayerService extends ChangeNotifier {
     _sono?.cancel();
     _sono = null;
     sonoAte = null;
+    _geracao++;
+    _completando = null;
+    _abrindo = false;
     try {
       if (modoRadio) RadioService.i.parar();
       if (_w != null) {

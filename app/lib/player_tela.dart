@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'biblioteca_usuario.dart';
+import 'fundo_foto.dart';
 import 'player.dart';
 import 'playlists.dart';
+import 'rota_player.dart';
 import 'widgets.dart';
 
 String _fmt(Duration d) {
@@ -28,7 +30,8 @@ class PlayerTela extends StatelessWidget {
         }
         final fav = MinhaBiblioteca.i.ehFavorito(f.id);
         final lado = (MediaQuery.of(context).size.width - 64).clamp(180.0, 340.0);
-        return FundoDegrade(
+        final rota = RotaPlayer.de(context);
+        return FundoFoto(
           foto: f.foto,
           texto: f.artista,
           child: Scaffold(
@@ -72,6 +75,11 @@ class PlayerTela extends StatelessWidget {
                       p.anterior();
                     }
                   },
+                  // puxar a capa para baixo fecha o player
+                  onVerticalDragStart: rota?.aoComecar,
+                  onVerticalDragUpdate: rota?.aoArrastar,
+                  onVerticalDragEnd: rota?.aoSoltar,
+                  onVerticalDragCancel: rota?.aoCancelar,
                   child: DecoratedBox(
                     decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(18),
@@ -143,7 +151,10 @@ class PlayerTela extends StatelessWidget {
                         height: 68,
                         decoration: const BoxDecoration(
                             color: Colors.white, shape: BoxShape.circle),
-                        child: IconButton(
+                        child: Carregando(
+                          ativo: p.carregando,
+                          espessura: 4,
+                          child: IconButton(
                             tooltip: p.tocando ? 'Pausar' : 'Tocar',
                             iconSize: 36,
                             color: Colors.black,
@@ -152,6 +163,7 @@ class PlayerTela extends StatelessWidget {
                               HapticFeedback.lightImpact();
                               p.alternar();
                             }),
+                        ),
                       ),
                       IconButton(
                           tooltip: 'Próxima',
